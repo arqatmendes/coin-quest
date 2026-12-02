@@ -211,6 +211,37 @@ public class MainActivity extends Activity {
             }});
         }
 
+        // ---------- biometria: o JS recebe a resposta em window.__bio(evento, valor)
+        @JavascriptInterface
+        public boolean bioDisponivel() { return Biometria.disponivel(MainActivity.this); }
+
+        @JavascriptInterface
+        public boolean bioAtiva() { return Biometria.ativa(MainActivity.this); }
+
+        @JavascriptInterface
+        public void bioRemover() { Biometria.remover(MainActivity.this); }
+
+        @JavascriptInterface
+        public void bioAtivar(final String pin) {
+            runOnUiThread(new Runnable() { public void run() {
+                Biometria.ativar(MainActivity.this, pin, resposta("ativada"));
+            }});
+        }
+
+        @JavascriptInterface
+        public void bioDesbloquear() {
+            runOnUiThread(new Runnable() { public void run() {
+                Biometria.desbloquear(MainActivity.this, resposta("pin"));
+            }});
+        }
+
+        private Biometria.Resposta resposta(final String evento) {
+            return new Biometria.Resposta() {
+                public void ok(String valor) { js("window.__bio && window.__bio(" + q(evento) + "," + q(valor) + ")"); }
+                public void erro(String motivo) { js("window.__bio && window.__bio('erro'," + q(motivo) + ")"); }
+            };
+        }
+
         /** Troca os avisos agendados: [{quando: ms, titulo, texto}, ...] (no máximo 20). */
         @JavascriptInterface
         public void agendar(final String json) {
@@ -229,6 +260,20 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }});
         }
+    }
+
+    /** Texto JS entre aspas, sem quebrar o código (aspas, barras, quebras de linha, U+2028/9, "<"). */
+    static String q(String s) {
+        if (s == null) s = "";
+        StringBuilder sb = new StringBuilder("\"");
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '"') sb.append("\\\"");
+            else if (ch == '\\') sb.append("\\\\");
+            else if (ch < 0x20 || ch == '<' || ch == '\u2028' || ch == '\u2029') sb.append(String.format("\\u%04x", (int) ch));
+            else sb.append(ch);
+        }
+        return sb.append("\"").toString();
     }
 
     private void pedirPermissaoNotificacao() {

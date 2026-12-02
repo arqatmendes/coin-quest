@@ -52,6 +52,7 @@ function abrirCfg() {
   $('cfg-voltar').hidden = !(EMB.rules || EMB.contrib || EMB.orcamento);
   $('cfg-pin').value = ''; $('cfg-pin2').value = ''; $('cfg-pin-rem').hidden = !temPin();
   $('cfg-pin-l').textContent = temPin() ? 'TROCAR PIN' : 'CRIAR PIN (OPCIONAL)';
+  mostraBio();
   $('cfg-close').hidden = !c.clientSecret; $('modal-cfg').dataset.fechavel = c.clientSecret ? 'sim' : 'nao';
   abrirModal('modal-cfg');
 }
@@ -73,30 +74,52 @@ $('cfg-form').onsubmit = async (e) => {
   campo('orcamento', $('cfg-orc').value, EMB.orcamento);
   store.set(LS.cfg, c);
   await guardarSegredo($('cfg-secret').value.trim());
-  if (pin) { await definirPin(pin); toast('PIN DEFINIDO', 'O app vai pedir o PIN ao abrir.', '🔒'); }
+  if (pin) { await definirPin(pin); toast('PIN DEFINIDO', bioDisponivel() ? 'Abra ⚙ para ativar a biometria.' : 'O app vai pedir o PIN ao abrir.', '🔒'); }
   apiKey = null; fecharModal('modal-cfg');
   if (S.data) renderTudo();
   if (assinatura() !== antes || cfg().clientSecret !== segredoAntes || !S.data) sincronizar(assinatura() !== antes);
 };
-$('cfg-pin-rem').onclick = async () => { await removerPin(); $('cfg-pin-rem').hidden = true; $('cfg-pin-l').textContent = 'CRIAR PIN (OPCIONAL)'; toast('PIN REMOVIDO', '', '🔓'); };
+$('cfg-pin-rem').onclick = async () => { await removerPin(); $('cfg-pin-rem').hidden = true; $('cfg-pin-l').textContent = 'CRIAR PIN (OPCIONAL)'; mostraBio(); toast('PIN REMOVIDO', 'A biometria também foi desligada.', '🔓'); };
+
+// ---------------- biometria (APK Android 9+): o nativo responde em window.__bio(evento, valor)
+function mostraBio() {
+  const disp = bioDisponivel();
+  $('f-bio').hidden = !disp;
+  if (!disp) return;
+  const ativa = bioAtiva();
+  $('cfg-bio').textContent = ativa ? '✖ DESATIVAR BIOMETRIA' : '👆 ATIVAR BIOMETRIA';
+  $('cfg-bio').disabled = !ativa && !temPin();
+  $('cfg-bio-h').textContent = !temPin() ? 'Crie um PIN e toque em SALVAR; depois ative a biometria aqui.'
+    : 'Desbloqueia com digital ou rosto no lugar do PIN. O PIN continua valendo e fica guardado cifrado pelo próprio Android.';
+}
+$('cfg-bio').onclick = () => {
+  if (bioAtiva()) { bioRemover(); mostraBio(); toast('BIOMETRIA DESATIVADA', 'O app volta a pedir só o PIN.', '🔒'); return; }
+  if (!COFRE.pin) { toast('FALTA O PIN', 'Crie um PIN e salve antes de ativar a biometria.', '✖'); return; }
+  NATIVO.bioAtivar(COFRE.pin);
+};
+window.__bio = (evento, valor) => {
+  if (evento === 'ativada') { mostraBio(); toast('BIOMETRIA ATIVADA', 'Na próxima abertura, use a digital ou o rosto.', '👆'); }
+  else if (evento === 'pin') desbloquearCom(valor);
+  else if (evento === 'erro' && valor !== 'cancelado') { if (!$('trava').hidden) $('trava-msg').textContent = String(valor).toUpperCase(); else toast('BIOMETRIA', valor, '✖'); mostraBio(); }
+};
 $('cfg-clear').onclick = () => {
   if (!window.confirm('Apagar o Client Secret, o PIN, os ajustes e os dados guardados neste aparelho?')) return;
   for (const k of Object.values(LS)) if (k !== LS.theme) store.del(k);
-  location.reload();
+  bioRemover(); location.reload();
 };
 
 // ---------------- trava por PIN
-$('trava-form').onsubmit = async (e) => {
-  e.preventDefault();
-  const pin = $('trava-pin').value; $('trava-pin').value = '';
+async function desbloquearCom(pin) {
   $('trava-msg').textContent = 'VERIFICANDO…';
   if (await abrirCofre(pin)) { $('trava').hidden = true; $('trava-msg').textContent = ''; continuar(); }
   else { $('trava-msg').textContent = 'PIN INCORRETO'; $('trava-pin').focus(); }
-};
+}
+$('trava-form').onsubmit = (e) => { e.preventDefault(); const pin = $('trava-pin').value; $('trava-pin').value = ''; desbloquearCom(pin); };
+$('trava-bio').onclick = () => { $('trava-msg').textContent = ''; NATIVO.bioDesbloquear(); };
 $('trava-esqueci').onclick = () => {
   if (!window.confirm('Sem o PIN não dá para ler o secret nem os dados guardados. Apagar tudo e configurar de novo?')) return;
   for (const k of Object.values(LS)) if (k !== LS.theme) store.del(k);
-  location.reload();
+  bioRemover(); location.reload();
 };
 
 // ---------------- quando ler de novo
@@ -125,6 +148,12 @@ async function continuar() {
 (function iniciar() {
   aplicaTema(document.documentElement.dataset.theme || 'dark');
   aplicaDiscreto();
-  if (temPin()) { $('trava').hidden = false; setTimeout(() => $('trava-pin').focus(), 50); return; }
+  if (temPin()) {
+    $('trava').hidden = false;
+    // com biometria ativa, já abre o pedido de digital/rosto; "Usar PIN" volta para o teclado
+    if (bioAtiva()) { $('trava-bio').hidden = false; setTimeout(() => NATIVO.bioDesbloquear(), 300); }
+    else setTimeout(() => $('trava-pin').focus(), 50);
+    return;
+  }
   continuar();
 })();

@@ -1,9 +1,12 @@
 #!/bin/bash
 # Gera o CoinQuest.apk sem Gradle (aapt2 + javac + dx + apksigner), como o Comelança.
-# Requer (Debian/Ubuntu): apt-get install android-sdk android-sdk-platform-23 dalvik-exchange
+# Requer (Debian/Ubuntu): apt-get install android-sdk dalvik-exchange, e a plataforma Android 34 (abaixo)
 set -euo pipefail
 cd "$(dirname "$0")"
-SDK=/usr/lib/android-sdk; BT=$SDK/build-tools/debian; JAR=$SDK/platforms/android-23/android.jar
+SDK=/usr/lib/android-sdk; BT=$SDK/build-tools/debian; JAR=$SDK/platforms/android-34/android.jar
+# a plataforma 34 (biometria) não vem nos pacotes do Debian: baixe platform-34-ext7_r03.zip do repositório oficial
+# (https://dl.google.com/android/repository/) e copie android-34/android.jar para $SDK/platforms/android-34/
+[ -f "$JAR" ] || { echo "ERRO: falta $JAR (veja o comentário no build.sh)"; exit 1; }
 DX=$BT/dx; [ -x "$DX" ] || DX=$(command -v dx)
 # versão: número de commits (sobe sozinho a cada versão nova) e nome legível
 VERSION_CODE=${VERSION_CODE:-$(git -C .. rev-list --count HEAD 2>/dev/null || echo 1)}

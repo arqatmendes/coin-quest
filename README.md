@@ -26,9 +26,11 @@ Nada pessoal fica neste repositório (ele é público). Duas formas:
 
 Opcionalmente, um PIN (tela ⚙) cifra o Client Secret e os dados guardados (PBKDF2 + AES-GCM). Sem o PIN não há recuperação: é preciso apagar e configurar de novo.
 
+No APK (Android 9+), depois de criar o PIN dá para ativar a **biometria** na tela ⚙: o PIN é cifrado com uma chave AES do Android Keystore que só funciona após autenticação biométrica forte (digital ou rosto classe 3), a cada uso. Cadastrar uma digital nova invalida a chave, e o app volta a pedir o PIN. Trocar ou remover o PIN desliga a biometria.
+
 ## APK
 
-Requer (Debian/Ubuntu): `apt-get install android-sdk android-sdk-platform-23 dalvik-exchange`.
+Requer (Debian/Ubuntu): `apt-get install android-sdk dalvik-exchange` e a plataforma Android 34, que não vem nos pacotes do Debian: baixe `platform-34-ext7_r03.zip` de https://dl.google.com/android/repository/ (SHA-1 `1f2e9478d6a7601425ceaa553311dc43191f103d`) e copie `android-34/android.jar` para `/usr/lib/android-sdk/platforms/android-34/`.
 
 A chave de assinatura (`android/coinquest.keystore`) **não** fica no repositório — guarde a cópia que veio com o APK. Sem ela o `build.sh` para com erro, porque um APK com outra chave não instala por cima do anterior (reinstalar apaga os dados). A senha padrão pode ser trocada com `KS_PASS=…`. A versão sobe sozinha (número de commits).
 

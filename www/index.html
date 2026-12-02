@@ -200,6 +200,9 @@
         <div style="display:flex;gap:8px"><input class="input" id="cfg-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="PIN" aria-label="Novo PIN" /><input class="input" id="cfg-pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="REPITA" aria-label="Repita o PIN" /></div>
         <div class="hint">4 a 8 números. Com PIN, o Client Secret e os dados guardados ficam cifrados e o app pede o PIN ao abrir. Sem o PIN não há como recuperar: seria preciso apagar e configurar de novo.</div>
         <button type="button" class="btn btn-sm" id="cfg-pin-rem" style="margin-top:6px" hidden>REMOVER PIN</button></div>
+      <div class="field" id="f-bio" hidden><label>BIOMETRIA</label>
+        <button type="button" class="btn" id="cfg-bio" style="width:100%">👆 ATIVAR BIOMETRIA</button>
+        <div class="hint" id="cfg-bio-h">Desbloqueia com digital ou rosto no lugar do PIN. O PIN continua valendo e fica guardado cifrado pelo próprio Android.</div></div>
       <div style="display:flex;gap:10px;justify-content:space-between;margin-top:16px;flex-wrap:wrap">
         <button type="button" class="btn" id="cfg-clear">APAGAR DADOS</button>
         <button type="submit" class="btn primary">SALVAR ▶</button>
@@ -233,6 +236,7 @@
     <input class="input" id="trava-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" aria-label="PIN" style="text-align:center;font-size:20px;letter-spacing:6px" />
     <p class="dmg t-ui" id="trava-msg" role="status" style="font-size:10px;min-height:14px;margin-top:6px;text-align:center"></p>
     <button type="submit" class="btn primary" style="width:100%;margin-top:8px">DESBLOQUEAR ▶</button>
+    <button type="button" class="btn" id="trava-bio" style="width:100%;margin-top:10px" hidden>👆 USAR BIOMETRIA</button>
     <button type="button" class="btn btn-sm" id="trava-esqueci" style="width:100%;margin-top:10px">ESQUECI O PIN</button>
   </form>
 </div>

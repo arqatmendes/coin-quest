@@ -46,7 +46,12 @@ const S = { pessoa: 'PF', mes: null, pie: 'despesa', pieSel: 0, filtro: 'all', b
   data: null, syncing: false, pendente: false, diaSel: null, discreto: !!store.get(LS.discreto) };
 
 // ---------------- cofre: PIN opcional que cifra o Client Secret e os dados guardados (WebCrypto, PBKDF2 + AES-GCM)
-const COFRE = { chave: null, segredo: null };
+const COFRE = { chave: null, segredo: null, pin: null }; // pin: só na memória, para ativar a biometria
+// biometria (só no APK Android 9+): o Android guarda o PIN cifrado por uma chave que exige digital/rosto
+const NATIVO = window.CoinQuestNative || null;
+const bioDisponivel = () => { try { return !!(NATIVO && NATIVO.bioDisponivel && NATIVO.bioDisponivel()); } catch (e) { return false; } };
+const bioAtiva = () => { try { return !!(NATIVO && NATIVO.bioAtiva && NATIVO.bioAtiva()); } catch (e) { return false; } };
+const bioRemover = () => { try { if (NATIVO && NATIVO.bioRemover) NATIVO.bioRemover(); } catch (e) {} };
 const b64 = (u8) => btoa(String.fromCharCode(...new Uint8Array(u8)));
 const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 async function derivarChave(pin, sal) {
@@ -69,7 +74,7 @@ async function abrirCofre(pin) {
   const p = store.get(LS.pin);
   const chave = await derivarChave(pin, deB64(p.sal));
   try { await decifrar(chave, p.teste); } catch (e) { return false; }
-  COFRE.chave = chave;
+  COFRE.chave = chave; COFRE.pin = pin;
   const c = store.get(LS.cfg) || {};
   if (c.segredoCifrado) COFRE.segredo = await decifrar(chave, c.segredoCifrado);
   return true;
@@ -80,7 +85,8 @@ async function definirPin(pin) {
   const c = store.get(LS.cfg) || {};
   const segredo = COFRE.segredo || c.clientSecret || '';
   store.set(LS.pin, { sal: b64(sal), teste: await cifrar(chave, 'ok') });
-  COFRE.chave = chave; COFRE.segredo = segredo;
+  COFRE.chave = chave; COFRE.segredo = segredo; COFRE.pin = pin;
+  bioRemover(); // o PIN mudou: a biometria precisa ser ativada de novo
   delete c.clientSecret; c.segredoCifrado = await cifrar(chave, segredo);
   store.set(LS.cfg, c);
   if (S.data) await salvarCache(S.data);
@@ -89,7 +95,8 @@ async function removerPin() {
   const c = store.get(LS.cfg) || {};
   c.clientSecret = COFRE.segredo || ''; delete c.segredoCifrado;
   store.set(LS.cfg, c); store.del(LS.pin);
-  COFRE.chave = null; COFRE.segredo = null;
+  COFRE.chave = null; COFRE.segredo = null; COFRE.pin = null;
+  bioRemover();
   if (S.data) await salvarCache(S.data);
 }
 async function guardarSegredo(secret) {
