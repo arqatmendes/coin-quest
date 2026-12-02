@@ -2,7 +2,6 @@
 'use strict';
 
 // ---------------- UI util
-function botaoSync(on) { const b = $('btn-sync'); b.disabled = on; b.replaceChildren(on ? el('span', { class: 'spin' }, '⟳') : '⟳', on ? ' …' : ' ATUALIZAR'); }
 function statusTxt(t) { $('sync-status').textContent = t; }
 function statusSave() {
   if (!S.data) { statusTxt('SEM DADOS. TOQUE EM ⚙'); return; }
@@ -203,5 +202,5 @@ function renderCon() {
     el('div', { class: 'main' }, el('div', { class: 'd' }, (n + 1) + '. ' + (i.nome || 'Conexão') + ' ···' + i.id4), el('div', { class: 's' }, el('span', { class: 'chip' }, i.pessoa), i.status + ' / ' + (i.exec || '—'), i.contas + ' contas', i.prox ? 'PRÓXIMA SYNC ' + quando(i.prox) : null)),
     el('div', { class: 'v muted', style: 'font-weight:400;font-size:10px' }, i.at ? quando(i.at) : '—'))));
   for (const a of S.data.avisos || []) box.append(el('p', { class: 'dmg', style: 'font-size:10px;margin-top:8px' }, '⚠ ' + a));
-  box.append(el('p', { class: 'muted', style: 'font-size:10px;margin-top:8px;line-height:1.5' }, 'Conexões do MeuPluggy sincronizam sozinhas uma vez por dia; a Pluggy não deixa o app forçar essa sincronização. O botão ATUALIZAR relê o que já chegou.'));
+  box.append(el('p', { class: 'muted', style: 'font-size:10px;margin-top:8px;line-height:1.5' }, 'Conexões do MeuPluggy sincronizam sozinhas uma vez por dia. O app lê o que já chegou sempre que é aberto.'));
 }

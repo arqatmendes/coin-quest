@@ -3,6 +3,15 @@
 
 const API = 'https://api.pluggy.ai';
 const LS = { cfg: 'cq.cfg', cache: 'cq.cache', theme: 'cq.theme' };
+// EMB: valores embutidos no app (js/config.js, gerado só no APK). O aparelho guarda o Client Secret
+// e, se a pessoa editar, regras e nomes do aporte mensal.
+const EMB = window.COIN_QUEST_CONFIG || {};
+function cfg() {
+  const c = Object.assign({}, EMB, (() => { try { return JSON.parse(localStorage.getItem(LS.cfg)) || {}; } catch (e) { return {}; } })());
+  if (EMB.clientId) c.clientId = EMB.clientId;
+  if (EMB.items) c.items = EMB.items;
+  return c;
+}
 const $ = (id) => document.getElementById(id);
 const brl = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const brl0 = (v) => (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });

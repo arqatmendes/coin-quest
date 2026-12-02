@@ -4,9 +4,9 @@
 // ---------------- Pluggy
 let apiKey = null, apiKeyAt = 0;
 async function api(path, opts = {}) {
-  const cfg = store.get(LS.cfg);
+  const c = cfg();
   if (!apiKey || Date.now() - apiKeyAt > 90 * 60e3) {
-    const r = await fetch(API + '/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: cfg.clientId, clientSecret: cfg.clientSecret }) });
+    const r = await fetch(API + '/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId: c.clientId, clientSecret: c.clientSecret }) });
     if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'Chaves da Pluggy recusadas. Confira em ⚙.' : 'Falha ao autenticar na Pluggy (' + r.status + ').');
     apiKey = (await r.json()).apiKey; apiKeyAt = Date.now();
   }
@@ -17,14 +17,14 @@ async function api(path, opts = {}) {
   }
   return r.status === 204 ? null : r.json();
 }
-const itemIds = () => String((store.get(LS.cfg) || {}).items || '').split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+const itemIds = () => String(cfg().items || '').split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const prog = (p) => { $('progress').style.width = Math.round(p * 100) + '%'; };
 
 async function lerTudo(onStep) {
-  const cfg = store.get(LS.cfg) || {};
-  const regras = compilar(regrasPessoais(cfg.rules)).concat(compilar(REGRAS_PADRAO));
-  const contrib = String(cfg.contrib || '').split(',').filter((n) => norm(n)).map(padrao);
+  const c = cfg();
+  const regras = compilar(regrasPessoais(c.rules)).concat(compilar(REGRAS_PADRAO));
+  const contrib = String(c.contrib || '').split(',').filter((n) => norm(n)).map(padrao);
   const ids = itemIds(); const hoje = hojeBR();
   const out = { at: new Date().toISOString(), itens: [], contas: [], tx: [], inv: [], faturas: [], avisos: [] };
   const proprios = { nomes: [], docs: new Set() };
@@ -116,56 +116,21 @@ async function lerTudo(onStep) {
   return out;
 }
 
-async function sincronizar(forcar) {
+async function sincronizar() {
   if (S.syncing) return;
-  const cfg = store.get(LS.cfg);
-  if (!cfg || !cfg.clientId || !cfg.clientSecret || !itemIds().length) { abrirCfg(); return; }
-  S.syncing = true; botaoSync(true); prog(0.02);
+  const c = cfg();
+  if (!c.clientId || !c.clientSecret || !itemIds().length) { abrirCfg(); return; }
+  S.syncing = true; prog(0.02); statusTxt('CARREGANDO LOOT…');
   try {
-    const ids = itemIds();
-    if (forcar) {
-      statusTxt('PEDINDO ATUALIZAÇÃO AOS BANCOS…');
-      const pedidos = []; let soAuto = 0;
-      for (const id of ids) {
-        try { await api('/items/' + id, { method: 'PATCH', body: {} }); pedidos.push(id); }
-        catch (e) { if (e.code === 'MEU_PLUGGY_ITEM_UPDATE_NOT_ALLOWED') soAuto++; else console.warn(e); }
-      }
-      S.soAuto = soAuto; store.set('cq.soauto', soAuto);
-      const t0 = Date.now();
-      let pend = new Set(pedidos);
-      while (pend.size && Date.now() - t0 < 180e3) {
-        await sleep(4000);
-        for (const id of [...pend]) {
-          try { const it = await api('/items/' + id); if (it.status !== 'UPDATING') pend.delete(id); } catch (e) { pend.delete(id); }
-        }
-        prog(0.05 + 0.45 * (1 - pend.size / Math.max(1, pedidos.length)));
-        statusTxt('SINCRONIZANDO ' + (pedidos.length - pend.size) + '/' + pedidos.length + '…');
-      }
-      if (pend.size) toast('DEMOROU DEMAIS', pend.size + ' conexão(ões) ainda atualizando; mostrando o que já chegou.', '⏳');
-    }
-    statusTxt('CARREGANDO LOOT…');
-    const base = forcar ? 0.5 : 0.05;
-    const dados = await lerTudo((p) => prog(base + (1 - base) * p));
+    const dados = await lerTudo((p) => prog(0.05 + 0.95 * p));
     S.data = dados; ultimaLeitura = Date.now();
     if (!store.set(LS.cache, dados)) console.warn('cache cheio');
     prog(1); setTimeout(() => prog(0), 500);
     renderTudo();
-    if (forcar && S.soAuto) {
-      const prox = dados.itens.map((i) => i.prox).filter(Boolean).sort()[0];
-      toast('DADOS RELIDOS', 'O MeuPluggy só sincroniza sozinho' + (prox ? '; próxima vez ' + quando(prox) : '') + '.', '⏳');
-    } else toast(forcar ? 'SAVE ATUALIZADO!' : 'SAVE CARREGADO', dados.tx.length + ' itens em ' + dados.contas.length + ' contas.', '💾');
+    toast('SAVE CARREGADO', dados.tx.length + ' itens em ' + dados.contas.length + ' contas.', '💾');
   } catch (e) {
     console.error(e); prog(0);
     toast('ERRO NA MISSÃO', e.message || 'Falha de rede.', '💀');
-    if (e.status === undefined && String(e.message).includes('Chaves')) abrirCfg();
-  } finally { S.syncing = false; botaoSync(false); statusSave(); }
-}
-
-function precisaAtualizar() {
-  const cfg = store.get(LS.cfg) || {}; const h = Number(cfg.auto ?? 6);
-  if (h < 0) return false; if (h === 0) return true;
-  const its = (S.data && S.data.itens) || [];
-  if (!its.length) return false;
-  const maisVelha = Math.min(...its.map((i) => (i.at ? Date.parse(i.at) : 0)));
-  return Date.now() - maisVelha > h * 3600e3;
+    if (e.status === 401 || e.status === 403 || String(e.message).includes('Chaves')) abrirCfg();
+  } finally { S.syncing = false; statusSave(); }
 }

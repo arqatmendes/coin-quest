@@ -3,3 +3,4 @@ android/build/
 *.apk
 node_modules/
 *.idsig
+android/config.local.json

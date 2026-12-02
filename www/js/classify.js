@@ -50,6 +50,7 @@ const compilar = (obj) => Object.entries(obj).filter(([c]) => !c.startsWith('_')
 
 // regras pessoais do ⚙: JSON {"Categoria": ["palavra", ...]} ou linhas "palavra = Categoria"
 function regrasPessoais(txt) {
+  if (txt && typeof txt === 'object') return txt;
   const t = String(txt || '').trim(); if (!t) return {};
   try { const o = JSON.parse(t); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch (e) {}
   const o = {};

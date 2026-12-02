@@ -9,6 +9,13 @@ VERSION_CODE=${VERSION_CODE:-1}; VERSION_NAME=${VERSION_NAME:-1.0}
 rm -rf build && mkdir -p build/{res,gen,obj,dex,apk/assets}
 cp -r ../www build/apk/assets/www
 rm -f build/apk/assets/www/sw.js   # no Android o app já vem instalado: sem service worker
+# valores pessoais embutidos só no APK (o arquivo não vai para o GitHub)
+if [ -f config.local.json ]; then
+  python3 -c 'import json,sys; c=json.load(open("config.local.json")); print("/* gerado pelo build.sh a partir de android/config.local.json */\nwindow.COIN_QUEST_CONFIG = " + json.dumps(c, ensure_ascii=False) + ";")' > build/apk/assets/www/js/config.js
+  echo "config.local.json embutido no APK"
+else
+  echo "AVISO: sem android/config.local.json; o APK pedirá Client ID e Item IDs na tela ⚙"
+fi
 $BT/aapt2 compile --dir res -o build/res/res.zip
 $BT/aapt2 link -I $JAR --manifest AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 34 \
   --version-code $VERSION_CODE --version-name $VERSION_NAME --replace-version -A build/apk/assets \

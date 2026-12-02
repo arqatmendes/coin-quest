@@ -42,7 +42,6 @@
       <button class="btn" data-pessoa="Tudo">TUDO</button>
     </div>
     <select id="sel-mes" class="btn" aria-label="Mês"></select>
-    <button id="btn-sync" class="btn gold" aria-label="Atualizar dados do Open Finance">⟳ ATUALIZAR</button>
   </div>
   <div class="progress-line" id="progress" style="margin-top:8px"></div>
 </header>
@@ -149,21 +148,14 @@
     </div>
     <p class="muted" style="font-size:11px;line-height:1.5">As chaves ficam guardadas só neste aparelho e são enviadas apenas para api.pluggy.ai.</p>
     <form id="cfg-form">
-      <div class="field"><label for="cfg-id">CLIENT ID</label><input class="input" id="cfg-id" autocomplete="off" autocapitalize="off" spellcheck="false" required /></div>
+      <div class="field" id="f-id"><label for="cfg-id">CLIENT ID</label><input class="input" id="cfg-id" autocomplete="off" autocapitalize="off" spellcheck="false" required /></div>
       <div class="field"><label for="cfg-secret">CLIENT SECRET</label><input class="input" id="cfg-secret" type="password" autocomplete="off" required /></div>
-      <div class="field"><label for="cfg-items">ITEM IDS</label><textarea class="input" id="cfg-items" autocapitalize="off" spellcheck="false" required></textarea>
+      <div class="field" id="f-items"><label for="cfg-items">ITEM IDS</label><textarea class="input" id="cfg-items" autocapitalize="off" spellcheck="false" required></textarea>
         <div class="hint">Um por linha ou separados por vírgula. Contas repetidas entre conexões são mostradas uma vez só.</div></div>
       <div class="field"><label for="cfg-rules">REGRAS DE CATEGORIA</label><textarea class="input" id="cfg-rules" spellcheck="false" placeholder="netflix = Assinaturas&#10;condominio = Moradia"></textarea>
         <div class="hint">Uma por linha (<b>palavra = Categoria</b>) ou o JSON de regras do painel (<b>{"Categoria": ["palavra"]}</b>). Valem antes das regras padrão; categorias que começam com "Ignorar" saem das somas.</div></div>
       <div class="field"><label for="cfg-contrib">NOMES DO APORTE MENSAL</label><input class="input" id="cfg-contrib" autocomplete="off" spellcheck="false" />
         <div class="hint">Nomes, separados por vírgula, cujas transferências recebidas contam como "Aporte mensal".</div></div>
-      <div class="field"><label for="cfg-auto">ATUALIZAR AO ABRIR</label>
-        <select class="input" id="cfg-auto">
-          <option value="6">Se a última atualização tiver mais de 6 horas</option>
-          <option value="1">Se tiver mais de 1 hora</option>
-          <option value="0">Sempre</option>
-          <option value="-1">Nunca (só ler os dados já sincronizados)</option>
-        </select></div>
       <div style="display:flex;gap:10px;justify-content:space-between;margin-top:16px;flex-wrap:wrap">
         <button type="button" class="btn" id="cfg-clear">APAGAR DADOS</button>
         <button type="submit" class="btn primary">SALVAR ▶</button>
@@ -174,6 +166,7 @@
 
 <div class="toast" id="toast"><div class="dialog"><span id="toast-i" style="font-size:18px">🪙</span><div><p class="tt" id="toast-t"></p><p class="td" id="toast-d"></p></div></div></div>
 
+<script src="js/config.js"></script>
 <script src="js/util.js"></script>
 <script src="js/classify.js"></script>
 <script src="js/pluggy.js"></script>
