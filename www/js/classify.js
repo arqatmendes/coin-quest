@@ -12,8 +12,8 @@ const REGRAS_PADRAO = {
   'Rendimentos': ['rendimento', 'rendimentos', 'dividendo', 'dividendos', 'juros sobre capital', 'jcp'],
   'Ignorar (transferência/fatura)': ['pagamento fatura', 'pag fatura', 'pagto fatura', 'fatura cartao', 'pagto cartao', 'pagamento cartao', 'pagamento recebido', 'transf mesma titularidade', 'pagto. por deb em c/c', 'pagto por deb em c/c', 'pagto antecipado', 'cardbankslip'],
   'Ignorar (investimento)': ['aplicacao', 'aplic', 'resgate', 'subscr acoes', 'aquisicao de cotas', 'cotas no fundo', 'cdb', 'tesouro direto', 'lci', 'lca', 'conta remunerada'],
-  'Investimento (previdência)': ['bradesco vida e previdencia', 'bradesco vida', 'previdencia', 'vgbl', 'pgbl', 'brasilprev', 'icatu'],
-  'Compras': ['amazon', 'mercadolivre', 'mercado livre', 'shopee', 'shpp', 'magalu', 'aliexpress', 'shein', 'leroy merlin', 'chico rei', 'appmax', 'cr minas'],
+  'Investimento (previdência)': ['previdencia', 'vgbl', 'pgbl', 'brasilprev', 'icatu'],
+  'Compras': ['amazon', 'mercadolivre', 'mercado livre', 'shopee', 'shpp', 'magalu', 'aliexpress', 'shein', 'leroy merlin'],
   'Mercado': ['mercado', 'supermercado', 'carrefour', 'pao de acucar', 'assai', 'atacadao', 'hortifruti', 'supermercado extra', 'extra hiper', 'mercado extra'],
   'Alimentação fora': ['ifood', '99food', 'restaurante', 'lanchonete', 'padaria', 'rappi', 'burger', 'pizza', 'pizzaria', 'cafe', 'cafeteria', 'bar'],
   'Impostos/Taxas': ['iof', 'tarifa', 'juros', 'darf', 'das simples', 'pgto das', 'multa', 'tributo', 'imposto', 'iptu', 'ipva'],
@@ -22,7 +22,7 @@ const REGRAS_PADRAO = {
   'Saúde': ['farmacia', 'drogasil', 'droga raia', 'raia', 'drogaria', 'unimed', 'amil', 'sulamerica', 'sul america', 'plano de saude', 'plano de sa', 'clinica', 'laboratorio', 'hospital'],
   'Seguros': ['seguro', 'seguros', 'allianz', 'porto seg'],
   'Serviços': ['lavanderia', 'lavander', 'cabeleireiro', 'cabeleire', 'barbearia'],
-  'Doações': ['medicos sem fronteiras', 'doacao', 'unicef', 'greenpeace'],
+  'Doações': ['doacao', 'unicef', 'greenpeace'],
   'Assinaturas': ['netflix', 'spotify', 'amazon prime', 'disney', 'hbo', 'youtube', 'apple.com', 'google', 'claude', 'claude.ai', 'anthropic', 'chatgpt', 'openai'],
   'Educação': ['escola', 'faculdade', 'curso', 'udemy', 'livraria', 'livros'],
   'Lazer': ['cinema', 'ingresso', 'ingressos', 'sympla', 'show', 'teatro'],
@@ -75,30 +75,34 @@ function contraparteDoc(t, natureza) {
   const doc = (lado || {}).documentNumber;
   return digitos(doc && typeof doc === 'object' ? doc.value : doc);
 }
+// palavra da regra que casou (para mostrar o motivo da classificação)
+const qual = (d, pads) => { const p = pads.find((x) => x.test(d)); return p ? '"' + p.source.replace(/\(\?<?![^)]*\)/g, '').replace(/\\/g, '') + '"' : ''; };
+// devolve [categoria, evidência de transferência, motivo]
 function categorizar(t, natureza, tipoMov, regras, proprios, contrib) {
   const d = norm(t.description), pluggy = t.category || '';
-  if (tipoMov === 'pagamento_fatura') return [FATURA, true];
+  if (tipoMov === 'pagamento_fatura') return [FATURA, true, 'pagamento de fatura no cartão'];
   if (natureza === 'receita') {
-    for (const [cat, pads] of regras) if (comeca(cat, ['Salário', 'Rendimentos']) && casa(d, pads)) return [cat, false];
-    if (contrib.length && casa(d, contrib)) return [CONTRIBUICAO, false];
-    if (comeca(PLUGGY_RECEITA[pluggy] || '', ['Salário', 'Rendimentos'])) return [PLUGGY_RECEITA[pluggy], false];
+    for (const [cat, pads] of regras) if (comeca(cat, ['Salário', 'Rendimentos']) && casa(d, pads)) return [cat, false, 'regra ' + qual(d, pads)];
+    if (contrib.length && casa(d, contrib)) return [CONTRIBUICAO, false, 'nome do aporte mensal'];
+    if (comeca(PLUGGY_RECEITA[pluggy] || '', ['Salário', 'Rendimentos'])) return [PLUGGY_RECEITA[pluggy], false, 'categoria da Pluggy "' + pluggy + '"'];
   }
   const doc = contraparteDoc(t, natureza);
-  const proprio = proprios.nomes.some((n) => padrao(n).test(d)) || (doc && proprios.docs.has(doc)) || pluggy === 'Same person transfer';
-  for (const [cat, pads] of regras) if (cat.startsWith('Ignorar') && casa(d, pads)) return [cat, proprio || cat === FATURA];
-  if (proprio) return [TRANSF_PROPRIA, true];
+  const porNome = proprios.pads.some((p) => p.test(d)), porDoc = !!(doc && proprios.docs.has(doc)), mesma = pluggy === 'Same person transfer';
+  const proprio = porNome || porDoc || mesma;
+  for (const [cat, pads] of regras) if (cat.startsWith('Ignorar') && casa(d, pads)) return [cat, proprio || cat === FATURA, 'regra ' + qual(d, pads)];
+  if (proprio) return [TRANSF_PROPRIA, true, porDoc ? 'documento de uma conta sua' : porNome ? 'seu nome na descrição' : 'Pluggy: mesma titularidade'];
   for (const [cat, pads] of regras) {
     if (cat.startsWith('Ignorar')) continue;
     if (natureza === 'receita' && !comeca(cat, SO_RECEITA)) continue;
     if (natureza === 'despesa' && comeca(cat, SO_RECEITA)) continue;
-    if (casa(d, pads)) return [cat, false];
+    if (casa(d, pads)) return [cat, false, 'regra ' + qual(d, pads)];
   }
   const mapa = natureza === 'receita' ? PLUGGY_RECEITA : PLUGGY_DESPESA;
-  if (mapa[pluggy]) return [mapa[pluggy], mapa[pluggy] === FATURA];
-  return [natureza === 'receita' ? 'Outras receitas' : 'Outros', false];
+  if (mapa[pluggy]) return [mapa[pluggy], mapa[pluggy] === FATURA, 'categoria da Pluggy "' + pluggy + '"'];
+  return [natureza === 'receita' ? 'Outras receitas' : 'Outros', false, pluggy ? 'sem regra (Pluggy: "' + pluggy + '")' : 'sem regra'];
 }
 // data em Brasília (UTC−3), como no painel
-const dataBR = (iso) => new Date(Date.parse(iso) - 3 * 3600e3).toISOString().slice(0, 10);
+const dataBR = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t - 3 * 3600e3).toISOString().slice(0, 10) : null; };
 const hojeBR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const somaMeses = (ymd, n) => { const [a, m, d] = ymd.split('-').map(Number); const t = (m - 1) + n; const A = a + Math.floor(t / 12), M = ((t % 12) + 12) % 12 + 1; const ult = new Date(Date.UTC(A, M, 0)).getUTCDate(); return A + '-' + String(M).padStart(2, '0') + '-' + String(Math.min(d, ult)).padStart(2, '0'); };
 const difDias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
@@ -124,6 +128,8 @@ function parearTransferencias(ls, dias = 4, minimo = 100) {
     else if (s.pessoa === 'PJ' && e.pessoa === 'PF') { s.cat = 'Retirada do sócio'; e.cat = 'Retirada da empresa'; }
     else if (s.pessoa === 'PF' && e.pessoa === 'PJ') { s.cat = 'Aporte na empresa'; e.cat = 'Aporte do sócio'; }
     else s.cat = e.cat = TRANSF_PROPRIA;
+    s.motivo = 'par com entrada de mesmo valor em ' + e.conta + ' (' + dBR(e.data) + ')';
+    e.motivo = 'par com saída de mesmo valor em ' + s.conta + ' (' + dBR(s.data) + ')';
   }
 }
 function parcelasFuturas(ls) {
@@ -138,6 +144,8 @@ function parcelasFuturas(ls) {
   return out;
 }
 
-const ICON = { 'Mercado': '🍞', 'Alimentação fora': '🍔', 'Assinaturas': '📜', 'Transporte': '🐎', 'Saúde': '🧪', 'Moradia': '🏰', 'Compras': '🛍', 'Educação': '📚', 'Lazer': '🎮', 'Doações': '🤝', 'Impostos/Taxas': '⚖', 'Seguros': '🛡', 'Serviços': '🔧', 'Transferências': '🔁', 'Rendimentos': '🪙', 'Salário': '💰', 'Outros': '❔', 'Outras receitas': '✨', 'Salário/Renda': '💰', 'Aporte mensal': '💞', 'Serviços domésticos': '🧹', 'Reembolsos': '↩', 'Ajuda à família': '🤝', 'Retirada do sócio': '🏦', 'Retirada da empresa': '🏦', 'Aporte na empresa': '🏦', 'Aporte do sócio': '🏦', 'Investimento (previdência)': '💎', 'Investimento (Gaia Impacto)': '💎', 'Ignorar (transferência entre suas contas)': '🔁', 'Ignorar (transferência/fatura)': '🧾', 'Ignorar (investimento)': '💎' };
+const ICON = { 'Mercado': '🍞', 'Alimentação fora': '🍔', 'Assinaturas': '📜', 'Transporte': '🐎', 'Saúde': '🧪', 'Moradia': '🏰', 'Compras': '🛍', 'Educação': '📚', 'Lazer': '🎮', 'Doações': '🤝', 'Impostos/Taxas': '⚖', 'Seguros': '🛡', 'Serviços': '🔧', 'Transferências': '🔁', 'Rendimentos': '🪙', 'Salário': '💰', 'Outros': '❔', 'Outras receitas': '✨', 'Salário/Renda': '💰', 'Aporte mensal': '💞', 'Serviços domésticos': '🧹', 'Reembolsos': '↩', 'Ajuda à família': '🤝', 'Retirada do sócio': '🏦', 'Retirada da empresa': '🏦', 'Aporte na empresa': '🏦', 'Aporte do sócio': '🏦', 'Investimento (previdência)': '💎', 'Ignorar (transferência entre suas contas)': '🔁', 'Ignorar (transferência/fatura)': '🧾', 'Ignorar (investimento)': '💎' };
 const PAL_D = ['#EF4444', '#F59E0B', '#3B82F6', '#A855F7', '#EC4899', '#14B8A6', '#F97316'];
 const PAL_R = ['#22C55E', '#FACC15', '#38BDF8', '#A855F7', '#F97316', '#14B8A6', '#EC4899'];
+const icone = (cat) => ICON[cat] || (String(cat).startsWith('Investimento') ? '💎' : String(cat).startsWith('Ignorar') ? '·' : '❔');
+const VERSAO_REGRAS = '2.5-cq2';

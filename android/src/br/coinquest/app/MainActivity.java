@@ -1,10 +1,17 @@
 package br.coinquest.app;
 
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -14,20 +21,28 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Coin Quest: o app (pasta assets/www) roda num WebView servido pela origem segura
  * https://appassets.androidplatform.net/, sem acesso a arquivos do aparelho.
  * Os dados vêm direto da API da Pluggy (https://api.pluggy.ai) pelo próprio JavaScript.
+ * A ponte CoinQuestNative só salva arquivos escolhidos pela pessoa e agenda avisos de fatura.
  */
 public class MainActivity extends Activity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + ASSET_HOST + "/www/index.html";
+    private static final int SAVE_REQ = 42;
+    static final int MAX_ALERTAS = 20;
 
     private WebView web;
+    private volatile boolean destroyed = false;
+    private byte[] pendingSave;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -41,22 +56,36 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setAllowFileAccessFromFileURLs(false);
         s.setAllowUniversalAccessFromFileURLs(false);
-        s.setUserAgentString(s.getUserAgentString() + " CoinQuestAndroid/1.0");
+        String versao = "1";
+        try { versao = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        s.setUserAgentString(s.getUserAgentString() + " CoinQuestAndroid/" + versao);
+        web.addJavascriptInterface(new Bridge(), "CoinQuestNative");
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new WebChromeClient());
         setContentView(web);
-        if (b != null) web.restoreState(b); else web.loadUrl(START_URL);
+        // página única: sempre começa do zero (restoreState podia deixar a tela em branco)
+        web.loadUrl(START_URL);
     }
 
     @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        web.saveState(out);
+    protected void onPause() {
+        super.onPause();
+        if (web != null) web.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) {
+            web.onResume();
+            js("window.onAndroidResume && window.onAndroidResume()");
+        }
     }
 
     @Override
     protected void onDestroy() {
-        if (web != null) web.destroy();
+        destroyed = true;
+        if (web != null) { web.removeJavascriptInterface("CoinQuestNative"); web.destroy(); }
         super.onDestroy();
     }
 
@@ -69,9 +98,12 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void js(final String code) {
+        runOnUiThread(new Runnable() { public void run() { if (!destroyed && web != null) web.evaluateJavascript(code, null); } });
+    }
+
     private void openExternal(Uri uri) {
-        String sch = uri.getScheme();
-        if (!"https".equalsIgnoreCase(sch)) return; // só abre links https no navegador
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return; // só abre links https no navegador
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException ignored) {
@@ -136,5 +168,76 @@ public class MainActivity extends Activity {
             openExternal(u);
             return true;
         }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == SAVE_REQ) {
+            boolean ok = false;
+            if (res == RESULT_OK && data != null && data.getData() != null && pendingSave != null) {
+                OutputStream out = null;
+                try {
+                    out = getContentResolver().openOutputStream(data.getData());
+                    out.write(pendingSave);
+                    ok = true;
+                } catch (Exception ignored) {
+                } finally {
+                    try { if (out != null) out.close(); } catch (Exception ignored) { }
+                }
+            }
+            pendingSave = null;
+            js("window.__onNativeFileSaved && window.__onNativeFileSaved(" + ok + ")");
+            return;
+        }
+        super.onActivityResult(req, res, data);
+    }
+
+    class Bridge {
+        /** Salva um arquivo de texto (CSV) onde a pessoa escolher. */
+        @JavascriptInterface
+        public void saveFile(final String name, final String text) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    pendingSave = text.getBytes("UTF-8");
+                    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("text/csv");
+                    i.putExtra(Intent.EXTRA_TITLE, name);
+                    startActivityForResult(i, SAVE_REQ);
+                } catch (Exception e) {
+                    pendingSave = null;
+                    js("window.__onNativeFileSaved && window.__onNativeFileSaved(false)");
+                }
+            }});
+        }
+
+        /** Troca os avisos agendados: [{quando: ms, titulo, texto}, ...] (no máximo 20). */
+        @JavascriptInterface
+        public void agendar(final String json) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    pedirPermissaoNotificacao();
+                    AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                    for (int i = 0; i < MAX_ALERTAS; i++) am.cancel(Alerta.intencao(MainActivity.this, i, null, null));
+                    JSONArray a = new JSONArray(json);
+                    for (int i = 0; i < a.length() && i < MAX_ALERTAS; i++) {
+                        JSONObject o = a.getJSONObject(i);
+                        long quando = o.getLong("quando");
+                        if (quando <= System.currentTimeMillis()) continue;
+                        am.set(AlarmManager.RTC_WAKEUP, quando, Alerta.intencao(MainActivity.this, i, o.optString("titulo"), o.optString("texto")));
+                    }
+                } catch (Exception ignored) { }
+            }});
+        }
+    }
+
+    private void pedirPermissaoNotificacao() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        String perm = "android.permission.POST_NOTIFICATIONS";
+        if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) return;
+        SharedPreferences p = getSharedPreferences("coinquest", MODE_PRIVATE);
+        if (p.getBoolean("pediu_notif", false)) return; // pergunta uma vez só
+        p.edit().putBoolean("pediu_notif", true).apply();
+        requestPermissions(new String[] { perm }, 7);
     }
 }

@@ -1,6 +1,6 @@
 # Coin Quest
 
-Finanças pessoais em estilo 8-bit: saldos, receitas e despesas, gastos por categoria, faturas e investimentos, lidos do Open Finance pela API da [Pluggy](https://pluggy.ai).
+Finanças pessoais em estilo 8-bit: saldos, receitas e despesas, gastos por categoria, orçamento, gastos recorrentes, projeção do fim do mês, faturas e investimentos, lidos do Open Finance pela API da [Pluggy](https://pluggy.ai).
 
 - `www/` — o app (HTML/CSS/JS, sem dependências). No iPhone: abrir o link do GitHub Pages no Safari → Compartilhar → "Adicionar à Tela de Início".
 - `android/` — empacotamento do APK (WebView). `android/build.sh` gera `CoinQuest.apk`.
@@ -8,10 +8,34 @@ Finanças pessoais em estilo 8-bit: saldos, receitas e despesas, gastos por cate
 
 ## Como funciona
 
-- Ao abrir, mostra na hora os dados guardados da última vez e busca as novidades na Pluggy. O botão **⟳ ATUALIZAR** pede uma sincronização nova aos bancos e recarrega. Conexões do MeuPluggy não aceitam esse pedido (sincronizam sozinhas uma vez por dia); nesse caso o app só relê o que já chegou e mostra quando será a próxima sincronização.
-- Client ID, Client Secret e Item IDs da Pluggy são digitados na tela ⚙ e ficam guardados **só no aparelho**. Nenhuma chave ou dado pessoal fica neste repositório.
-- A classificação das transações segue as mesmas regras da tarefa diária do painel "Minhas Finanças" (palavras-chave, categorias da Pluggy, transferências entre suas contas, retiradas e aportes PF↔PJ). Regras pessoais e nomes do aporte mensal entram na tela ⚙.
+- Ao abrir, mostra na hora os dados guardados e consulta a Pluggy. Se nenhuma conexão sincronizou desde a última leitura (e as regras não mudaram), não baixa tudo de novo; senão, lê contas, transações, faturas e investimentos. Lê de novo ao voltar ao app depois de 15 minutos ou quando a internet volta.
+- Conexões do MeuPluggy sincronizam sozinhas uma vez por dia; a Pluggy não deixa o app forçar essa sincronização, por isso não há botão de atualizar.
+- Uma conta que falhar na leitura não derruba as outras: o app avisa em "Conexões" e mostra os lançamentos da leitura anterior dela.
+- A classificação segue as regras da tarefa diária do painel "Minhas Finanças" (palavras-chave, categorias da Pluggy, transferências entre suas contas, retiradas e aportes PF↔PJ). Cada transação mostra o motivo da categoria; dá para mudar a categoria de um item ou criar uma regra a partir dele.
 
-A chave de assinatura do APK (`coinquest.keystore`) **não** fica no repositório — guarde a cópia que veio junto com o APK. Sem ela, versões novas do APK não instalam por cima da anterior (seria preciso desinstalar, e os dados guardados no app se perdem).
+## Configuração
+
+Nada pessoal fica neste repositório (ele é público). Duas formas:
+
+- **APK:** crie `android/config.local.json` (fica fora do Git) e rode `android/build.sh`. Ele vira `js/config.js` dentro do APK, e o app só pede o Client Secret:
+  ```json
+  { "clientId": "…", "items": "id1,id2", "rules": { "Categoria": ["palavra"] }, "contrib": "Nome", "orcamento": "Mercado = 1500" }
+  ```
+  O que você mudar na tela ⚙ fica guardado no aparelho apenas quando for diferente do que veio no APK; "voltar às regras do APK" desfaz.
+- **Web/iPhone:** tudo é digitado na tela ⚙ e fica só no aparelho.
+
+Opcionalmente, um PIN (tela ⚙) cifra o Client Secret e os dados guardados (PBKDF2 + AES-GCM). Sem o PIN não há recuperação: é preciso apagar e configurar de novo.
+
+## APK
+
+Requer (Debian/Ubuntu): `apt-get install android-sdk android-sdk-platform-23 dalvik-exchange`.
+
+A chave de assinatura (`android/coinquest.keystore`) **não** fica no repositório — guarde a cópia que veio com o APK. Sem ela o `build.sh` para com erro, porque um APK com outra chave não instala por cima do anterior (reinstalar apaga os dados). A senha padrão pode ser trocada com `KS_PASS=…`. A versão sobe sozinha (número de commits).
+
+No Android, o app agenda avisos de vencimento de fatura (2 dias antes e no dia, 9h) e pede permissão de notificação uma vez. Os avisos são refeitos sempre que o app abre.
+
+## Segurança
+
+Na versão web, o endereço `arqatmendes.github.io` é compartilhado com os outros sites do GitHub Pages da mesma conta, que conseguiriam ler o que o app guarda. Use o PIN na versão web ou prefira o APK (armazenamento privado do app).
 
 Fontes: Press Start 2P, Silkscreen e JetBrains Mono (SIL Open Font License), em `www/fonts/`.

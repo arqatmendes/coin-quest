@@ -5,7 +5,16 @@ set -euo pipefail
 cd "$(dirname "$0")"
 SDK=/usr/lib/android-sdk; BT=$SDK/build-tools/debian; JAR=$SDK/platforms/android-23/android.jar
 DX=$BT/dx; [ -x "$DX" ] || DX=$(command -v dx)
-VERSION_CODE=${VERSION_CODE:-1}; VERSION_NAME=${VERSION_NAME:-1.0}
+# versão: número de commits (sobe sozinho a cada versão nova) e nome legível
+VERSION_CODE=${VERSION_CODE:-$(git -C .. rev-list --count HEAD 2>/dev/null || echo 1)}
+VERSION_NAME=${VERSION_NAME:-1.$VERSION_CODE}
+KS_PASS=${KS_PASS:-coinquest}
+# sem a chave de assinatura original, o APK novo não instala por cima do antigo (e reinstalar apaga os dados)
+if [ ! -f coinquest.keystore ] && [ "${NEW_KEYSTORE:-0}" != "1" ]; then
+  echo "ERRO: android/coinquest.keystore não encontrado. Copie a chave guardada para esta pasta."
+  echo "      Para criar uma chave NOVA de propósito (o app terá de ser reinstalado): NEW_KEYSTORE=1 $0"
+  exit 1
+fi
 rm -rf build && mkdir -p build/{res,gen,obj,dex,apk/assets}
 cp -r ../www build/apk/assets/www
 rm -f build/apk/assets/www/sw.js   # no Android o app já vem instalado: sem service worker
@@ -24,8 +33,8 @@ javac -nowarn -source 8 -target 8 -bootclasspath $JAR -cp $JAR -d build/obj $(fi
 $DX --dex --min-sdk-version=23 --output=build/dex/classes.dex build/obj
 (cd build/dex && zip -q ../unsigned.apk classes.dex)
 $BT/zipalign -f -p 4 build/unsigned.apk build/aligned.apk
-[ -f coinquest.keystore ] || keytool -genkeypair -keystore coinquest.keystore -storepass coinquest -keypass coinquest \
+[ -f coinquest.keystore ] || keytool -genkeypair -keystore coinquest.keystore -storepass "$KS_PASS" -keypass "$KS_PASS" \
   -alias coinquest -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Coin Quest, O=Pessoal, C=BR" >/dev/null 2>&1
-$BT/apksigner sign --ks coinquest.keystore --ks-pass pass:coinquest --key-pass pass:coinquest --out ../CoinQuest.apk build/aligned.apk
+KS_PASS="$KS_PASS" $BT/apksigner sign --ks coinquest.keystore --ks-pass env:KS_PASS --key-pass env:KS_PASS --out ../CoinQuest.apk build/aligned.apk
 $BT/apksigner verify --print-certs ../CoinQuest.apk | head -2
-ls -la ../CoinQuest.apk
+ls -la ../CoinQuest.apk; echo "versão $VERSION_NAME (código $VERSION_CODE)"
