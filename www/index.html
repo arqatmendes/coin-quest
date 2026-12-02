@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#11131A" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Coin Quest" />
+<title>Coin Quest</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div class="crt" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="top-row">
+    <div class="coin box-sm bounce" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 16 16" shape-rendering="crispEdges">
+        <rect x="5" y="1" width="6" height="1" fill="#1E1E24"/><rect x="3" y="2" width="2" height="1" fill="#1E1E24"/><rect x="11" y="2" width="2" height="1" fill="#1E1E24"/>
+        <rect x="5" y="2" width="6" height="1" fill="#FACC15"/><rect x="2" y="3" width="1" height="2" fill="#1E1E24"/><rect x="13" y="3" width="1" height="2" fill="#1E1E24"/>
+        <rect x="3" y="3" width="10" height="2" fill="#FACC15"/><rect x="1" y="5" width="1" height="6" fill="#1E1E24"/><rect x="14" y="5" width="1" height="6" fill="#1E1E24"/>
+        <rect x="2" y="5" width="12" height="6" fill="#FACC15"/><rect x="7" y="4" width="2" height="8" fill="#B45309"/><rect x="4" y="4" width="2" height="2" fill="#FEF08A"/>
+        <rect x="2" y="11" width="1" height="2" fill="#1E1E24"/><rect x="13" y="11" width="1" height="2" fill="#1E1E24"/><rect x="3" y="11" width="10" height="2" fill="#EAB308"/>
+        <rect x="3" y="13" width="2" height="1" fill="#1E1E24"/><rect x="11" y="13" width="2" height="1" fill="#1E1E24"/><rect x="5" y="13" width="6" height="1" fill="#CA8A04"/><rect x="5" y="14" width="6" height="1" fill="#1E1E24"/>
+      </svg>
+    </div>
+    <div class="grow">
+      <h1 class="t-title" style="font-size:12px">COIN QUEST</h1>
+      <p class="status muted">SAVE: <span id="sync-status" class="t-ui">—</span></p>
+    </div>
+    <button id="btn-theme" class="btn" aria-label="Alternar tema" title="Alternar tema">👾</button>
+    <button id="btn-cfg" class="btn" aria-label="Configurações" title="Configurações">⚙</button>
+  </div>
+  <div class="ctl-row">
+    <div class="seg" role="group" aria-label="Contas">
+      <button class="btn on" data-pessoa="PF">PF</button>
+      <button class="btn" data-pessoa="PJ">PJ</button>
+      <button class="btn" data-pessoa="Tudo">TUDO</button>
+    </div>
+    <select id="sel-mes" class="btn" aria-label="Mês"></select>
+    <button id="btn-sync" class="btn gold" aria-label="Atualizar dados do Open Finance">⟳ ATUALIZAR</button>
+  </div>
+  <div class="progress-line" id="progress" style="margin-top:8px"></div>
+</header>
+
+<main id="app">
+  <section class="kpis" aria-label="Resumo">
+    <article class="box kpi">
+      <div class="lbl">Ouro em baú (contas)</div>
+      <div class="val gold" id="k-saldo">—</div>
+      <div class="foot"><span>APÓS FATURAS</span><span class="t-ui gold" id="k-livre">—</span></div>
+    </article>
+    <article class="box kpi">
+      <div class="lbl">Loot do mês</div>
+      <div class="val hp" id="k-rec">—</div>
+      <div class="foot"><span id="k-rec-n">—</span><span class="t-ui hp">▲ ENTRADA</span></div>
+    </article>
+    <article class="box kpi">
+      <div class="lbl">Dano do mês</div>
+      <div class="val dmg" id="k-desp">—</div>
+      <div class="foot"><span id="k-desp-n">—</span><span class="t-ui dmg">▼ SAÍDA</span></div>
+    </article>
+    <article class="box kpi">
+      <div class="lbl">HP do orçamento</div>
+      <div class="val" id="k-hp">—</div>
+      <div class="track" style="margin-top:8px"><div class="fill" id="k-hp-bar" style="width:0"></div></div>
+      <div class="foot"><span>SOBRA DO MÊS</span><span class="t-ui xp" id="k-sobra">—</span></div>
+    </article>
+  </section>
+
+  <section class="box" id="sec-saldos">
+    <div class="sec-h"><div><h2>Baús: saldo por conta</h2><p>Saldo total e de cada conta corrente, hoje</p></div></div>
+    <div id="saldos"></div>
+  </section>
+
+  <section class="box" id="sec-pizza">
+    <div class="sec-h">
+      <div><h2>Pizza de dano &amp; loot</h2><p>Por categoria, no mês escolhido</p></div>
+      <div class="seg"><button class="btn on" data-pie="despesa" style="min-height:32px;padding:4px 8px;font-size:10px">- DANO</button><button class="btn" data-pie="receita" style="min-height:32px;padding:4px 8px;font-size:10px">+ LOOT</button></div>
+    </div>
+    <div class="pie-wrap">
+      <div class="pie-frame"><canvas id="pie" class="pix" width="84" height="84" aria-label="Gráfico de pizza por categoria"></canvas></div>
+      <div class="legend">
+        <div class="inspector">
+          <div class="r"><span class="t-ui muted" style="font-size:10px">FATIA</span><span class="t-ui gold" id="pi-pct">0%</span></div>
+          <div class="r" style="margin-top:4px"><span class="t-ui" id="pi-nome" style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</span><span id="pi-val" style="font-weight:700">—</span></div>
+        </div>
+        <div id="pie-legend" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+    </div>
+    <div class="kpi"><div class="foot" style="font-size:11px"><span id="pie-tot-l">TOTAL DE DANO NO MÊS</span><span class="t-ui" id="pie-tot">—</span></div></div>
+  </section>
+
+  <section class="box" id="sec-diario">
+    <div class="sec-h"><div><h2>Batalha dia a dia</h2><p>Últimos 30 dias e próximos 10 (faturas a vencer)</p></div></div>
+    <div class="legend-row"><span><i style="background:var(--accent-hp-bar)"></i>LOOT</span><span><i style="background:var(--accent-dmg-bar)"></i>DANO</span><span><i style="background:var(--accent-dmg-bar);opacity:.4;border-style:dashed"></i>PREVISTO</span></div>
+    <div class="readout"><span class="t-ui muted" id="d-lbl">TOQUE NAS BARRAS</span><span id="d-val" style="font-weight:700">—</span></div>
+    <div class="daily" id="daily"></div>
+    <div class="xlab" id="daily-x"></div>
+  </section>
+
+  <section class="box" id="sec-mensal">
+    <div class="sec-h"><div><h2>Fluxo de batalha (12 meses)</h2><p>Loot (receitas) vs. dano (despesas) por mês</p></div></div>
+    <div class="readout"><span class="t-ui muted" id="m-lbl">TOQUE NAS BARRAS</span><span id="m-val" style="font-weight:700">—</span></div>
+    <div class="bars" id="mensal"></div>
+    <div class="xlab" id="mensal-x"></div>
+  </section>
+
+  <section class="box" id="sec-inv">
+    <div class="sec-h"><div><h2>Tesouro investido</h2><p>Saldos informados via Open Finance</p></div><span class="t-ui xp" id="inv-tot" style="font-size:12px;white-space:nowrap">—</span></div>
+    <div id="inv" class="list"></div>
+  </section>
+
+  <section class="box" id="sec-futuro">
+    <div class="sec-h"><div><h2>Próximas batalhas</h2><p>Faturas de cartão a vencer</p></div></div>
+    <div id="futuro" class="list"></div>
+  </section>
+
+  <section class="box" id="sec-tx">
+    <div class="sec-h">
+      <div><h2>Inventário do mês</h2><p>Itens apagados ficam fora das somas</p></div>
+    </div>
+    <div class="seg" style="margin-bottom:8px">
+      <button class="btn on" data-f="all" style="flex:1;font-size:10px">TODOS (<span id="cnt">0</span>)</button>
+      <button class="btn" data-f="receita" style="flex:1;font-size:10px">+ LOOT</button>
+      <button class="btn" data-f="despesa" style="flex:1;font-size:10px">- DANO</button>
+    </div>
+    <div id="tx" class="list"></div>
+    <button id="btn-more" class="btn more" hidden>VER MAIS</button>
+  </section>
+
+  <details class="box" id="sec-con">
+    <summary>CONEXÕES OPEN FINANCE</summary>
+    <div id="conexoes" class="list"></div>
+  </details>
+</main>
+
+<footer>COIN QUEST // DADOS VIA PLUGGY (OPEN FINANCE)</footer>
+
+<div class="modal" id="modal-cfg" role="dialog" aria-modal="true" aria-labelledby="cfg-t">
+  <div class="dialog">
+    <div class="sec-h" style="align-items:center">
+      <h2 id="cfg-t">⚔ CONFIGURAR SAVE</h2>
+      <button class="btn" id="cfg-close" style="min-height:32px;padding:2px 10px" aria-label="Fechar">X</button>
+    </div>
+    <p class="muted" style="font-size:11px;line-height:1.5">As chaves ficam guardadas só neste aparelho e são enviadas apenas para api.pluggy.ai.</p>
+    <form id="cfg-form">
+      <div class="field"><label for="cfg-id">CLIENT ID</label><input class="input" id="cfg-id" autocomplete="off" autocapitalize="off" spellcheck="false" required /></div>
+      <div class="field"><label for="cfg-secret">CLIENT SECRET</label><input class="input" id="cfg-secret" type="password" autocomplete="off" required /></div>
+      <div class="field"><label for="cfg-items">ITEM IDS</label><textarea class="input" id="cfg-items" autocapitalize="off" spellcheck="false" required></textarea>
+        <div class="hint">Um por linha ou separados por vírgula. Contas repetidas entre conexões são mostradas uma vez só.</div></div>
+      <div class="field"><label for="cfg-rules">REGRAS DE CATEGORIA</label><textarea class="input" id="cfg-rules" spellcheck="false" placeholder="netflix = Assinaturas&#10;condominio = Moradia"></textarea>
+        <div class="hint">Uma por linha (<b>palavra = Categoria</b>) ou o JSON de regras do painel (<b>{"Categoria": ["palavra"]}</b>). Valem antes das regras padrão; categorias que começam com "Ignorar" saem das somas.</div></div>
+      <div class="field"><label for="cfg-contrib">NOMES DO APORTE MENSAL</label><input class="input" id="cfg-contrib" autocomplete="off" spellcheck="false" />
+        <div class="hint">Nomes, separados por vírgula, cujas transferências recebidas contam como "Aporte mensal".</div></div>
+      <div class="field"><label for="cfg-auto">ATUALIZAR AO ABRIR</label>
+        <select class="input" id="cfg-auto">
+          <option value="6">Se a última atualização tiver mais de 6 horas</option>
+          <option value="1">Se tiver mais de 1 hora</option>
+          <option value="0">Sempre</option>
+          <option value="-1">Nunca (só ler os dados já sincronizados)</option>
+        </select></div>
+      <div style="display:flex;gap:10px;justify-content:space-between;margin-top:16px;flex-wrap:wrap">
+        <button type="button" class="btn" id="cfg-clear">APAGAR DADOS</button>
+        <button type="submit" class="btn primary">SALVAR ▶</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast"><div class="dialog"><span id="toast-i" style="font-size:18px">🪙</span><div><p class="tt" id="toast-t"></p><p class="td" id="toast-d"></p></div></div></div>
+
+<script src="js/util.js"></script>
+<script src="js/classify.js"></script>
+<script src="js/pluggy.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+<script src="js/pwa.js"></script>
+</body>
+</html>

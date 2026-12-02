@@ -1,0 +1,24 @@
+#!/bin/bash
+# Gera o CoinQuest.apk sem Gradle (aapt2 + javac + dx + apksigner), como o Comelança.
+# Requer (Debian/Ubuntu): apt-get install android-sdk android-sdk-platform-23 dalvik-exchange
+set -euo pipefail
+cd "$(dirname "$0")"
+SDK=/usr/lib/android-sdk; BT=$SDK/build-tools/debian; JAR=$SDK/platforms/android-23/android.jar
+DX=$BT/dx; [ -x "$DX" ] || DX=$(command -v dx)
+VERSION_CODE=${VERSION_CODE:-1}; VERSION_NAME=${VERSION_NAME:-1.0}
+rm -rf build && mkdir -p build/{res,gen,obj,dex,apk/assets}
+cp -r ../www build/apk/assets/www
+rm -f build/apk/assets/www/sw.js   # no Android o app já vem instalado: sem service worker
+$BT/aapt2 compile --dir res -o build/res/res.zip
+$BT/aapt2 link -I $JAR --manifest AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 34 \
+  --version-code $VERSION_CODE --version-name $VERSION_NAME --replace-version -A build/apk/assets \
+  --java build/gen -o build/unsigned.apk build/res/res.zip
+javac -nowarn -source 8 -target 8 -bootclasspath $JAR -cp $JAR -d build/obj $(find src build/gen -name '*.java') 2>&1 | grep -v "bootstrap\|warning" || true
+$DX --dex --min-sdk-version=23 --output=build/dex/classes.dex build/obj
+(cd build/dex && zip -q ../unsigned.apk classes.dex)
+$BT/zipalign -f -p 4 build/unsigned.apk build/aligned.apk
+[ -f coinquest.keystore ] || keytool -genkeypair -keystore coinquest.keystore -storepass coinquest -keypass coinquest \
+  -alias coinquest -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Coin Quest, O=Pessoal, C=BR" >/dev/null 2>&1
+$BT/apksigner sign --ks coinquest.keystore --ks-pass pass:coinquest --key-pass pass:coinquest --out ../CoinQuest.apk build/aligned.apk
+$BT/apksigner verify --print-certs ../CoinQuest.apk | head -2
+ls -la ../CoinQuest.apk
