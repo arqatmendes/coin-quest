@@ -173,7 +173,7 @@ function salvarConferencia() {
   conf[RES.conta.id] = { em: hojeBR(), ini: EXT.ini, fim: EXT.fim, casados: RES.casados.length, soExtrato: RES.soExtrato.length, soApp: RES.soApp.length, difSaldo };
   store.set(LS.conf, conf);
   fecharModal('modal-conf'); renderConferencias(); renderAlertas();
-  toast('CONFERÊNCIA SALVA', RES.conta.nome + ' · ' + dBR(EXT.ini) + ' a ' + dBR(EXT.fim), '📄');
+  toast('PERGAMINHO CONFERIDO', RES.conta.nome + ' · ' + dBR(EXT.ini) + ' a ' + dBR(EXT.fim), '📄');
 }
 
 const syncDaConta = (c) => { const it = S.data && (S.data.itens || []).find((i) => i.id4 === c.item); return it && it.at ? it.at : null; };
@@ -187,7 +187,7 @@ function renderConferencias() {
     const ok = k && !k.soExtrato && !k.soApp && (k.difSaldo == null || Math.abs(k.difSaldo) < 0.01);
     box.append(el('div', { class: 'item' }, el('span', { class: 'ic' }, !k ? '📄' : dias > 35 ? '⏰' : ok ? '✔' : '⚠'),
       el('div', { class: 'main' }, el('div', { class: 'd' }, c.nome),
-        el('div', { class: 's' }, el('span', { class: 'chip' }, c.pessoa), el('span', {}, '⟳ ' + (at ? quando(at) : '?')),
+        el('div', { class: 's' }, el('span', { class: 'chip' }, c.pessoa), el('span', {}, '🔮 ' + (at ? quando(at) : '?')),
           el('span', {}, k ? 'CONFERIDA ' + dBR(k.em) + ' (' + dBR(k.ini) + '–' + dBR(k.fim) + ')' : 'NUNCA CONFERIDA'),
           k && !ok ? el('span', { class: 'dmg' }, k.soExtrato + ' SÓ NO EXTRATO · ' + k.soApp + ' SÓ NO APP' + (k.difSaldo ? ' · SALDO ' + brlSinal(k.difSaldo) : '')) : null)),
       el('div', { class: 'v ' + (c.saldo < 0 ? 'dmg' : 'gold') }, brl(c.saldo))));

@@ -3,7 +3,7 @@
 // (quando o Pages publica pelo GitHub Actions); de todo modo, os arquivos vêm da rede primeiro.
 const CACHE = 'coin-quest-dev';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/theme.js', 'js/config.js', 'js/util.js', 'js/classify.js', 'js/pluggy.js', 'js/ui.js', 'js/conferencia.js', 'js/app.js', 'js/pwa.js',
+  'js/theme.js', 'js/pixel.js', 'js/config.js', 'js/util.js', 'js/classify.js', 'js/pluggy.js', 'js/ui.js', 'js/conferencia.js', 'js/app.js', 'js/pwa.js',
   'fonts/jetbrains-mono.woff2', 'fonts/press-start-2p.woff2', 'fonts/silkscreen-400.woff2', 'fonts/silkscreen-700.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 

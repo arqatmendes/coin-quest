@@ -159,7 +159,7 @@
       <button class="btn btn-sm" data-f="despesa" aria-pressed="false" style="flex:1">- DANO</button>
     </div>
     <div class="filtros">
-      <input class="input" id="f-busca" type="search" placeholder="🔍 BUSCAR DESCRIÇÃO" aria-label="Buscar nas transações" autocomplete="off" />
+      <div class="busca"><span class="busca-ic">🔍</span><input class="input" id="f-busca" type="search" placeholder="BUSCAR DESCRIÇÃO" aria-label="Buscar nas transações" autocomplete="off" /></div>
       <select class="input" id="f-cat" aria-label="Filtrar por categoria"></select>
       <select class="input" id="f-conta" aria-label="Filtrar por conta"></select>
       <div class="filtros-l"><button type="button" class="btn btn-sm" id="f-pend" aria-pressed="false">⏳ PENDENTES</button><button type="button" class="btn btn-sm" id="f-limpar">LIMPAR</button></div>
@@ -173,7 +173,7 @@
     <div class="sec-h">
       <div><h2>Conferência de extratos</h2><p>Importe o extrato do banco (OFX ou CSV) uma vez por mês e compare com o que chegou pelo Open Finance</p></div>
     </div>
-    <button type="button" class="btn primary" id="btn-conf" style="width:100%;margin-bottom:10px">📄 IMPORTAR EXTRATO</button>
+    <button type="button" class="btn primary" id="btn-conf" style="width:100%;margin-bottom:10px">📜 PERGAMINHO REAL</button>
     <input type="file" id="conf-file" accept=".ofx,.qfx,.csv,.txt,application/x-ofx,text/csv,text/plain" hidden />
     <div id="conf" class="list"></div>
     <p class="muted" style="font-size:10px;margin-top:8px;line-height:1.5">O arquivo é lido só neste aparelho e não fica guardado; o app guarda apenas o resumo de cada conferência. No internet banking, procure "exportar extrato" em OFX (Money/Quicken) ou CSV/Excel.</p>
@@ -242,7 +242,7 @@
 <div class="modal" id="modal-conf" role="dialog" aria-modal="true" aria-labelledby="conf-t">
   <div class="dialog">
     <div class="sec-h" style="align-items:center">
-      <h2 id="conf-t">📄 CONFERÊNCIA</h2>
+      <h2 id="conf-t">📜 PERGAMINHO REAL</h2>
       <button type="button" class="btn btn-sm" id="conf-fechar" aria-label="Fechar">X</button>
     </div>
     <p class="muted" id="conf-arq" style="font-size:10px;word-break:break-word"></p>
@@ -265,8 +265,9 @@
   </form>
 </div>
 
-<div class="toast" id="toast" role="status" aria-live="polite"><div class="dialog"><span id="toast-i" style="font-size:18px" aria-hidden="true">🪙</span><div><p class="tt" id="toast-t"></p><p class="td" id="toast-d"></p></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><div class="dialog"><span id="toast-i" class="toast-ic" aria-hidden="true">🪙</span><div><p class="tt" id="toast-t"></p><p class="td" id="toast-d"></p></div></div></div>
 
+<script src="js/pixel.js"></script>
 <script src="js/config.js"></script>
 <script src="js/util.js"></script>
 <script src="js/classify.js"></script>

@@ -71,7 +71,7 @@ function renderAlertas() {
   const fs = S.data.faturas.filter((f) => doGrupo(f) && !f.parcela && f.data >= hoje && f.data <= lim);
   for (const f of fs) box.append(el('div', { class: 'alerta', role: 'alert' }, '⚔ ', el('b', {}, f.data === hoje ? 'VENCE HOJE' : 'VENCE ' + dBR(f.data)), ' · ' + f.nome + ' · ' + brl(f.valor)));
   const atrasadas = conferenciasAtrasadas();
-  if (atrasadas.length) box.append(el('button', { type: 'button', class: 'alerta alerta-btn', onclick: () => $('sec-conf').scrollIntoView({ behavior: 'smooth' }) }, '📄 ', el('b', {}, 'CONFERÊNCIA DO MÊS'), ' · ' + atrasadas.length + (atrasadas.length === 1 ? ' conta sem conferir' : ' contas sem conferir') + ' há mais de um mês. Toque para importar o extrato.'));
+  if (atrasadas.length) box.append(el('button', { type: 'button', class: 'alerta alerta-btn', onclick: () => $('sec-conf').scrollIntoView({ behavior: 'smooth' }) }, '📄 ', el('b', {}, 'CONFERÊNCIA DO MÊS'), ' · ' + atrasadas.length + (atrasadas.length === 1 ? ' conta sem conferir' : ' contas sem conferir') + ' há mais de um mês. Toque para abrir o Pergaminho Real.'));
   box.hidden = !box.children.length;
 }
 
@@ -88,7 +88,7 @@ function renderSaldos() {
   const tot = cs.reduce((a, c) => a + c.saldo, 0);
   const max = Math.max(tot, ...cs.map((c) => Math.abs(c.saldo)), 1);
   box.append(linhaBarra('SALDO TOTAL', tot, max, 'var(--accent-gold)', true));
-  for (const c of cs) { const at = syncDaConta(c); box.append(linhaBarra(c.nome, c.saldo, max, 'var(--accent-xp-bar)', false, null, at ? '⟳ SINCRONIZADA ' + quando(at) + ' · ' + rel(Date.parse(at)) : '⟳ SINCRONIZAÇÃO DESCONHECIDA (ABRA DE NOVO PARA ATUALIZAR)')); }
+  for (const c of cs) { const at = syncDaConta(c); box.append(linhaBarra(c.nome, c.saldo, max, 'var(--accent-xp-bar)', false, null, at ? '🔮 BOLA DE CRISTAL USADA EM ' + quando(at) + ' · ' + rel(Date.parse(at)) : '🔮 BOLA DE CRISTAL AINDA NÃO CONSULTADA (ABRA DE NOVO)')); }
 }
 
 // Projeção do saldo em contas no fim do mês corrente (estimativa simples)
@@ -275,7 +275,7 @@ function renderRecorrentes() {
   $('rec-tot').textContent = brl(rs.filter((r) => !r.nova).reduce((a, r) => a + r.valor, 0)) + '/MÊS';
   if (!rs.length) { box.append(el('p', { class: 'empty' }, 'Nenhum gasto recorrente encontrado nos últimos 6 meses.')); return; }
   for (const r of rs.slice(0, 25)) box.append(el('div', { class: 'item' }, el('span', { class: 'ic' }, r.nova ? '🆕' : r.subiu ? '📈' : icone(r.cat)),
-    el('div', { class: 'main' }, el('div', { class: 'd' }, r.nome), el('div', { class: 's' }, el('span', { class: 'chip' }, r.cat), r.nova ? 'NOVA' : r.meses + ' MESES', r.subiu ? el('span', { class: 'dmg' }, 'SUBIU ' + brl(r.subiu)) : null, 'ÚLTIMA ' + nomeMes(r.ult))),
+    el('div', { class: 'main' }, el('div', { class: 'd' }, r.nome), el('div', { class: 's' }, el('span', { class: 'chip' }, r.cat), el('span', {}, r.nova ? 'NOVA' : r.meses + ' MESES'), r.subiu ? el('span', { class: 'dmg' }, 'SUBIU ' + brl(r.subiu)) : null, el('span', {}, 'ÚLTIMA ' + nomeMes(r.ult)))),
     el('div', { class: 'v dmg' }, brl(r.valor))));
 }
 
