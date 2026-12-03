@@ -13,6 +13,10 @@ Finanças pessoais em estilo 8-bit: saldos, receitas e despesas, gastos por cate
 - Uma conta que falhar na leitura não derruba as outras: o app avisa em "Conexões" e mostra os lançamentos da leitura anterior dela.
 - A classificação segue as regras da tarefa diária do painel "Minhas Finanças" (palavras-chave, categorias da Pluggy, transferências entre suas contas, retiradas e aportes PF↔PJ). Cada transação mostra o motivo da categoria; dá para mudar a categoria de um item ou criar uma regra a partir dele.
 
+## Conferência de extratos
+
+Uma vez por mês, exporte no internet banking o extrato de cada conta em **OFX** (Money/Quicken) ou **CSV** e toque em "Importar extrato". O app reconhece a conta pelo número (ou pelos lançamentos em comum), cruza os lançamentos por valor e data (até 3 dias de diferença) e mostra o que está só no extrato, o que está só no app e se o saldo do extrato bate com o saldo do app naquela data. O arquivo é lido só no aparelho; fica guardado apenas o resumo. Depois da primeira conferência, o app lembra quando alguma conta passar de 35 dias sem conferir. Cada conta mostra também a hora da última sincronização.
+
 ## Configuração
 
 Nada pessoal fica neste repositório (ele é público). Duas formas:

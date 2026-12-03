@@ -176,3 +176,13 @@ details.parc { margin: 6px 0; } details.parc > summary { cursor: pointer; font-f
 .trava { position: fixed; inset: 0; z-index: 80; background: var(--bg-page); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .trava .dialog { width: 100%; max-width: 340px; padding: 22px; }
 @media (max-width: 360px) { .kpis { grid-template-columns: 1fr; } .kpi .val { font-size: 13px; } .filtros { grid-template-columns: 1fr; } }
+
+/* ---- conferência de extratos */
+.barrow .sub { font-size: 9px; color: var(--text-secondary); margin: -2px 0 5px; }
+.alerta.ok { background: var(--accent-hp-bg); border-color: var(--accent-hp); }
+.alerta-btn { width: 100%; text-align: left; color: var(--text-primary); font-family: 'JetBrains Mono', monospace; cursor: pointer; background: var(--accent-gold-bg); border-color: var(--accent-gold); }
+.alerta-btn b { color: var(--accent-gold); }
+.conf-tab { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; }
+.conf-tab th { font-family: 'Silkscreen', monospace; font-size: 10px; text-align: right; padding: 4px; color: var(--text-secondary); }
+.conf-tab td { padding: 5px 4px; border-bottom: 2px dashed var(--bg-surface-alt); text-align: right; font-weight: 700; white-space: nowrap; }
+.conf-tab td:first-child { text-align: left; font-weight: 400; font-size: 10px; }

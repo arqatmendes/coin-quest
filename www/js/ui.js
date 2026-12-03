@@ -36,7 +36,7 @@ function renderTudo() {
   if (!S.mes || !meses.includes(S.mes)) S.mes = meses[0];
   const sel = $('sel-mes'); sel.replaceChildren(...meses.map((m) => new Option(nomeMes(m), m))); sel.value = S.mes;
   renderKpis(); renderAlertas(); renderSaldos(); renderProjecao(); renderPie(); renderOrcamento(); renderDiario(); renderMensal();
-  renderRecorrentes(); renderPatrimonio(); renderInv(); renderFuturo(); renderFiltros(); renderTx(); renderCon(); statusSave();
+  renderRecorrentes(); renderPatrimonio(); renderInv(); renderFuturo(); renderFiltros(); renderTx(); renderConferencias(); renderCon(); statusSave();
 }
 function txMes() { return S.data.tx.filter((t) => t.data.startsWith(S.mes) && doGrupo(t) && conta(t)); }
 
@@ -70,12 +70,15 @@ function renderAlertas() {
   const hoje = hojeBR(), lim = somaDias(hoje, 3);
   const fs = S.data.faturas.filter((f) => doGrupo(f) && !f.parcela && f.data >= hoje && f.data <= lim);
   for (const f of fs) box.append(el('div', { class: 'alerta', role: 'alert' }, '⚔ ', el('b', {}, f.data === hoje ? 'VENCE HOJE' : 'VENCE ' + dBR(f.data)), ' · ' + f.nome + ' · ' + brl(f.valor)));
-  box.hidden = !fs.length;
+  const atrasadas = conferenciasAtrasadas();
+  if (atrasadas.length) box.append(el('button', { type: 'button', class: 'alerta alerta-btn', onclick: () => $('sec-conf').scrollIntoView({ behavior: 'smooth' }) }, '📄 ', el('b', {}, 'CONFERÊNCIA DO MÊS'), ' · ' + atrasadas.length + (atrasadas.length === 1 ? ' conta sem conferir' : ' contas sem conferir') + ' há mais de um mês. Toque para importar o extrato.'));
+  box.hidden = !box.children.length;
 }
 
-function linhaBarra(nome, v, max, cor, forte, extra) {
+function linhaBarra(nome, v, max, cor, forte, extra, sub) {
   return el('div', { class: 'barrow' },
     el('div', { class: 'hd' }, el('span', { class: 'n', style: forte ? 'font-weight:700' : '' }, nome), el('span', { class: 'v', style: 'color:' + (v < 0 ? 'var(--accent-dmg)' : cor) }, extra || brl(v))),
+    sub ? el('div', { class: 'sub' }, sub) : null,
     el('div', { class: 'track' }, el('div', { class: 'fill', style: `width:${Math.min(100, Math.max(v ? 2 : 0, Math.abs(v) / max * 100))}%;background-color:${v < 0 ? 'var(--accent-dmg-bar)' : cor}` })));
 }
 function renderSaldos() {
@@ -85,7 +88,7 @@ function renderSaldos() {
   const tot = cs.reduce((a, c) => a + c.saldo, 0);
   const max = Math.max(tot, ...cs.map((c) => Math.abs(c.saldo)), 1);
   box.append(linhaBarra('SALDO TOTAL', tot, max, 'var(--accent-gold)', true));
-  for (const c of cs) box.append(linhaBarra(c.nome, c.saldo, max, 'var(--accent-xp-bar)'));
+  for (const c of cs) { const at = syncDaConta(c); box.append(linhaBarra(c.nome, c.saldo, max, 'var(--accent-xp-bar)', false, null, at ? '⟳ SINCRONIZADA ' + quando(at) + ' · ' + rel(Date.parse(at)) : '⟳ SINCRONIZAÇÃO DESCONHECIDA (ABRA DE NOVO PARA ATUALIZAR)')); }
 }
 
 // Projeção do saldo em contas no fim do mês corrente (estimativa simples)

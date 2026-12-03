@@ -2,7 +2,7 @@
 'use strict';
 
 const API = 'https://api.pluggy.ai';
-const LS = { cfg: 'cq.cfg', cache: 'cq.cache', theme: 'cq.theme', pin: 'cq.pin', ajustes: 'cq.ajustes', hist: 'cq.hist', discreto: 'cq.discreto' };
+const LS = { cfg: 'cq.cfg', cache: 'cq.cache', theme: 'cq.theme', pin: 'cq.pin', ajustes: 'cq.ajustes', hist: 'cq.hist', discreto: 'cq.discreto', conf: 'cq.conf' };
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },

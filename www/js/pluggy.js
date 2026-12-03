@@ -136,13 +136,14 @@ async function lerTudo(onStep, anterior) {
       const saldo = Math.round((x.balance || 0) * 100) / 100;
       if (x.type !== 'CREDIT') {
         if (saldo === 0 && !comMov.has(x.id)) continue;
-        out.contas.push({ id: x.id, nome: x._nome, tipo: 'BANK', pessoa, saldo });
+        // item: conexão de origem (hora da sincronização); numd: final do número da conta, para reconhecer o extrato importado
+        out.contas.push({ id: x.id, nome: x._nome, tipo: 'BANK', pessoa, saldo, item: id.slice(-4), numd: digitos(x.number).slice(-8) });
         continue;
       }
       const cd = x.creditData || {};
       const k = [id, cd.creditLimit, cd.availableCreditLimit, saldo].join('|');
       const primeiro = !cartoes.has(k);
-      if (primeiro) { const linha = { id: x.id, nome: x._nome, tipo: 'CREDIT', pessoa, saldo, limite: cd.creditLimit, disponivel: cd.availableCreditLimit }; cartoes.set(k, linha); out.contas.push(linha); }
+      if (primeiro) { const linha = { id: x.id, nome: x._nome, tipo: 'CREDIT', pessoa, saldo, limite: cd.creditLimit, disponivel: cd.availableCreditLimit, item: id.slice(-4) }; cartoes.set(k, linha); out.contas.push(linha); }
       else cartoes.get(k).nome += ' + ' + x._nome;
       let bills = [];
       try { bills = (((await api('/bills?accountId=' + x.id)) || {}).results || []).filter((b) => b.dueDate && b.dueDate.slice(0, 10) >= hoje); }

@@ -38,11 +38,13 @@ public class MainActivity extends Activity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + ASSET_HOST + "/www/index.html";
     private static final int SAVE_REQ = 42;
+    private static final int FILE_REQ = 41;
     static final int MAX_ALERTAS = 20;
 
     private WebView web;
     private volatile boolean destroyed = false;
     private byte[] pendingSave;
+    private ValueCallback<Uri[]> fileCallback;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -53,7 +55,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
+        s.setAllowContentAccess(true); // o arquivo escolhido no seletor (extrato) chega como content://; a CSP da página impede outros usos
         s.setAllowFileAccessFromFileURLs(false);
         s.setAllowUniversalAccessFromFileURLs(false);
         String versao = "1";
@@ -61,7 +63,7 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " CoinQuestAndroid/" + versao);
         web.addJavascriptInterface(new Bridge(), "CoinQuestNative");
         web.setWebViewClient(new Client());
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new Chrome());
         setContentView(web);
         // página única: sempre começa do zero (restoreState podia deixar a tela em branco)
         web.loadUrl(START_URL);
@@ -170,8 +172,36 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Escolher arquivo (extrato OFX/CSV para a conferência). */
+    class Chrome extends WebChromeClient {
+        @Override
+        public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+            if (fileCallback != null) fileCallback.onReceiveValue(null);
+            fileCallback = cb;
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*"); // OFX não tem um tipo padrão no Android
+            try {
+                startActivityForResult(Intent.createChooser(i, "Escolha o extrato (OFX ou CSV)"), FILE_REQ);
+            } catch (Exception e) {
+                fileCallback = null;
+                return false;
+            }
+            return true;
+        }
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
+        if (req == FILE_REQ) {
+            if (fileCallback != null) {
+                Uri[] r = null;
+                if (res == RESULT_OK && data != null && data.getData() != null) r = new Uri[] { data.getData() };
+                fileCallback.onReceiveValue(r);
+                fileCallback = null;
+            }
+            return;
+        }
         if (req == SAVE_REQ) {
             boolean ok = false;
             if (res == RESULT_OK && data != null && data.getData() != null && pendingSave != null) {
