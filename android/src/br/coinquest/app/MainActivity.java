@@ -11,6 +11,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -49,6 +51,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // sem print nem prévia nos apps recentes até o JS dizer o contrário (opção nas configurações)
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
         web = new WebView(this);
         web.setBackgroundColor(0xFF11131A);
         WebSettings s = web.getSettings();
@@ -65,6 +69,11 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         setContentView(web);
+        // Android 13+: "voltar" pelo sistema novo (obrigatório a partir do targetSdk 35); antes disso vale onBackPressed
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                new android.window.OnBackInvokedCallback() { public void onBackInvoked() { voltar(); } });
+        }
         // página única: sempre começa do zero (restoreState podia deixar a tela em branco)
         web.loadUrl(START_URL);
     }
@@ -72,7 +81,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (web != null) web.onPause();
+        if (web != null) {
+            web.evaluateJavascript("window.onAndroidPause && window.onAndroidPause()", null);
+            web.onPause();
+        }
     }
 
     @Override
@@ -92,7 +104,9 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() {
+    public void onBackPressed() { voltar(); }
+
+    private void voltar() {
         web.evaluateJavascript("window.onAndroidBack ? window.onAndroidBack() : false", new ValueCallback<String>() {
             public void onReceiveValue(String value) {
                 if (!"true".equals(value)) finish();
@@ -154,7 +168,7 @@ public class MainActivity extends Activity {
             return null; // demais pedidos (api.pluggy.ai) seguem normalmente pela rede
         }
 
-        // API 24+ (sem @Override porque o projeto compila contra a API 23)
+        // API 24+ (o app roda a partir da API 23, que só tem a versão com String abaixo)
         public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
             return handle(req.getUrl());
         }
@@ -231,7 +245,7 @@ public class MainActivity extends Activity {
                     pendingSave = text.getBytes("UTF-8");
                     Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("text/csv");
+                    i.setType(name.endsWith(".json") ? "application/json" : "text/csv");
                     i.putExtra(Intent.EXTRA_TITLE, name);
                     startActivityForResult(i, SAVE_REQ);
                 } catch (Exception e) {
@@ -272,22 +286,49 @@ public class MainActivity extends Activity {
             };
         }
 
-        /** Troca os avisos agendados: [{quando: ms, titulo, texto}, ...] (no máximo 20). */
+        /** Troca os avisos agendados: [{quando: ms, titulo, texto}, ...] (no máximo 20). Guardados para voltar após reiniciar. */
         @JavascriptInterface
         public void agendar(final String json) {
             runOnUiThread(new Runnable() { public void run() {
+                pedirPermissaoNotificacao();
+                getSharedPreferences("coinquest", MODE_PRIVATE).edit().putString("alertas", json).apply();
+                Alerta.agendarTodos(MainActivity.this, json);
+            }});
+        }
+
+        /** Bloqueia (true) ou libera (false) print e prévia nos apps recentes. */
+        @JavascriptInterface
+        public void setSeguro(final boolean seguro) {
+            runOnUiThread(new Runnable() { public void run() {
+                if (seguro) getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            }});
+        }
+
+        /** "ok", "negada" ou "pendente" (Android 13+ ainda não perguntou). */
+        @JavascriptInterface
+        public String notifStatus() {
+            try {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                    return getSharedPreferences("coinquest", MODE_PRIVATE).getBoolean("pediu_notif", false) ? "negada" : "pendente";
+                if (Build.VERSION.SDK_INT >= 24) {
+                    android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (!(Boolean) android.app.NotificationManager.class.getMethod("areNotificationsEnabled").invoke(nm)) return "negada";
+                }
+            } catch (Exception ignored) { }
+            return "ok";
+        }
+
+        @JavascriptInterface
+        public void abrirAjustesNotif() {
+            runOnUiThread(new Runnable() { public void run() {
                 try {
-                    pedirPermissaoNotificacao();
-                    AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
-                    for (int i = 0; i < MAX_ALERTAS; i++) am.cancel(Alerta.intencao(MainActivity.this, i, null, null));
-                    JSONArray a = new JSONArray(json);
-                    for (int i = 0; i < a.length() && i < MAX_ALERTAS; i++) {
-                        JSONObject o = a.getJSONObject(i);
-                        long quando = o.getLong("quando");
-                        if (quando <= System.currentTimeMillis()) continue;
-                        am.set(AlarmManager.RTC_WAKEUP, quando, Alerta.intencao(MainActivity.this, i, o.optString("titulo"), o.optString("texto")));
-                    }
-                } catch (Exception ignored) { }
+                    Intent i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS");
+                    i.putExtra("android.provider.extra.APP_PACKAGE", getPackageName());
+                    startActivity(i);
+                } catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
+                }
             }});
         }
     }

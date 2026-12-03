@@ -1,0 +1,18 @@
+name: Testes da classificação
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sintaxe de todos os scripts
+        run: for f in www/js/*.js www/sw.js tools/*.js; do node --check "$f"; done
+      - name: Classificação igual à referência (dados fictícios)
+        run: node tools/teste.js

@@ -125,7 +125,7 @@ const PX_EMOJI = {
   '👆': 'digital', '💎': 'diamante', '🏦': 'banco', '👾': 'invasor', '☀': 'sol', '⬇': 'baixar', '⚔': 'espada',
   '🔒': 'cadeado', '🔓': 'cadeado_aberto', '❔': 'interrogacao', '↩': 'estorno', '👁': 'olho', '🙈': 'olho_fechado',
   '✨': 'brilho', '💀': 'caveira', '✎': 'lapis', '🧾': 'recibo', '🤝': 'coracao', '💞': 'coracao', '🔁': 'ciclo',
-  '💰': 'saco', '🔍': 'lupa', '🔎': 'lupa', '❗': 'exclamacao', '⏰': 'relogio', '💾': 'disquete', '📡': 'antena',
+  '💰': 'saco', '🔍': 'lupa', '🔎': 'lupa', '❗': 'exclamacao', '⏰': 'relogio', '💾': 'disquete', '📂': 'baixar', '📡': 'antena',
   '🆕': 'estrela', '📈': 'grafico', '🍞': 'pao', '🍔': 'hamburguer', '🐎': 'cavalo', '🧪': 'pocao', '🏰': 'castelo',
   '🛍': 'sacola', '📚': 'livros', '🎮': 'controle', '⚖': 'balanca', '🛡': 'escudo', '🔧': 'chave', '🧹': 'vassoura',
   '🔮': 'bola_cristal', '🟢': 'luz_verde', '🟡': 'luz_amarela', '🔴': 'luz_vermelha',

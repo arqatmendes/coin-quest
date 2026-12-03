@@ -49,14 +49,47 @@ const comeca = (s, lista) => lista.some((p) => s.startsWith(p));
 const compilar = (obj) => Object.entries(obj).filter(([c]) => !c.startsWith('_')).map(([c, ps]) => [c, ps.filter((p) => norm(p)).map(padrao)]);
 
 // regras pessoais do ⚙: JSON {"Categoria": ["palavra", ...]} ou linhas "palavra = Categoria"
+// Devolve sempre um objeto NOVO {Categoria: [palavras]}: quem chamar pode alterar sem mexer na origem.
+// Tolerante: "Categoria": "palavra" vira ["palavra"]; valores que não são texto são ignorados.
 function regrasPessoais(txt) {
-  if (txt && typeof txt === 'object') return txt;
-  const t = String(txt || '').trim(); if (!t) return {};
-  try { const o = JSON.parse(t); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch (e) {}
-  const o = {};
-  for (const l of t.split('\n')) { const i = l.indexOf('='); if (i < 1) continue; const p = l.slice(0, i).trim(), c = l.slice(i + 1).trim(); if (p && c) (o[c] = o[c] || []).push(p); }
-  return o;
+  let o = null;
+  if (txt && typeof txt === 'object') o = txt;
+  else {
+    const t = String(txt || '').trim(); if (!t) return {};
+    try { const j = JSON.parse(t); if (j && typeof j === 'object' && !Array.isArray(j)) o = j; } catch (e) {}
+    if (!o) {
+      const r = {};
+      for (const l of t.split('\n')) { const i = l.indexOf('='); if (i < 1) continue; const p = l.slice(0, i).trim(), c = l.slice(i + 1).trim(); if (p && c) (r[c] = r[c] || []).push(p); }
+      return r;
+    }
+  }
+  const r = {};
+  for (const [c, ps] of Object.entries(o)) {
+    const lista = (Array.isArray(ps) ? ps : [ps]).filter((p) => typeof p === 'string' && p.trim()).map((p) => p.trim());
+    if (lista.length) r[c] = lista;
+  }
+  return r;
 }
+// erros de digitação nas regras e no orçamento, para avisar antes de salvar
+function validarRegras(txt) {
+  const t = String(txt || '').trim(); if (!t) return null;
+  if (/^[{[]/.test(t)) {
+    try { const j = JSON.parse(t); if (!j || typeof j !== 'object' || Array.isArray(j)) return 'O JSON precisa ser um objeto {"Categoria": ["palavra"]}.';
+      for (const [c, ps] of Object.entries(j)) if (!(typeof ps === 'string' || (Array.isArray(ps) && ps.every((p) => typeof p === 'string')))) return 'Em "' + c + '", use uma lista de palavras: ["palavra"].';
+      return null;
+    } catch (e) { return 'JSON inválido: ' + e.message; }
+  }
+  const ruins = t.split('\n').map((l, i) => [l, i + 1]).filter(([l]) => l.trim() && !/^[^=]+=[^=]+$/.test(l.trim()));
+  return ruins.length ? 'Linha ' + ruins[0][1] + ' fora do formato "palavra = Categoria".' : null;
+}
+function validarOrcamento(txt) {
+  const ruins = String(txt || '').split('\n').map((l, i) => [l, i + 1]).filter(([l]) => l.trim() && !/^[^=]+=\s*(R\$\s*)?[\d.,]+\s*$/.test(l.trim()));
+  return ruins.length ? 'Orçamento, linha ' + ruins[0][1] + ': use "Categoria = valor".' : null;
+}
+// categorias que uma regra consegue atribuir a uma entrada ou a uma saída (igual à classificação automática)
+const catRegra = (cat, natureza) => cat.startsWith('Ignorar') || (natureza === 'receita' ? comeca(cat, SO_RECEITA) : !comeca(cat, SO_RECEITA) && cat !== 'Outras receitas' && cat !== 'Outros');
+// para um item só (ajuste manual) valem também as categorias "de sobra" de cada tipo
+const catItem = (cat, natureza) => catRegra(cat, natureza) || cat === (natureza === 'receita' ? 'Outras receitas' : 'Outros');
 
 function classificar(t, conta) {
   const valor = Math.abs(Number(t.amountInAccountCurrency || t.amount || 0));
@@ -106,6 +139,7 @@ const dataBR = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ?
 const hojeBR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const somaMeses = (ymd, n) => { const [a, m, d] = ymd.split('-').map(Number); const t = (m - 1) + n; const A = a + Math.floor(t / 12), M = ((t % 12) + 12) % 12 + 1; const ult = new Date(Date.UTC(A, M, 0)).getUTCDate(); return A + '-' + String(M).padStart(2, '0') + '-' + String(Math.min(d, ult)).padStart(2, '0'); };
 const difDias = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+const somaDias = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
 function removerPendentesDuplicadas(ls) {
   const post = new Map();
@@ -136,7 +170,7 @@ function parcelasFuturas(ls) {
   const g = new Map();
   for (const x of ls) {
     const m = /^(\d+)\/(\d+)$/.exec(x.parcela || ''); if (!m || !x.cartao || x.natureza !== 'despesa') continue;
-    const i = +m[1], n = +m[2], k = x.contaId + '|' + norm(x.desc).replace(/\d+/g, '') + '|' + x.valor + '|' + n;
+    const i = +m[1], n = +m[2], k = x.contaId + '|' + norm(x.desc).replace(/\d+/g, '') + '|' + x.valor + '|' + n + '|' + (x.compra || '');
     if (!g.has(k) || i > g.get(k)[0]) g.set(k, [i, x, n]);
   }
   const out = [];

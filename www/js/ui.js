@@ -24,8 +24,9 @@ const ehGasto = (t) => t.natureza === 'despesa' && !String(t.cat).startsWith('In
 const somaMes = (m) => { let r = 0, d = 0; for (const t of S.data.tx) if (t.data.startsWith(m) && doGrupo(t) && conta(t)) { if (t.natureza === 'receita') r += t.valor; else if (ehGasto(t)) d += t.valor; } return { r, d }; };
 const corHp = (pct) => (pct >= 50 ? 'var(--accent-hp-bar)' : pct >= 20 ? 'var(--accent-gold)' : 'var(--accent-dmg-bar)');
 // faturas que pesam no caixa agora: fechadas ou abertas com vencimento em até 40 dias (parcelas futuras ficam à parte)
-const faturasProximas = (D) => { const lim = somaDias(hojeBR(), 40); return D.faturas.filter((f) => doGrupo(f) && !f.parcela && f.data <= lim); };
-const somaDias = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const aVencer = (f) => !f.parcela && !f.paga && f.data >= hojeBR();
+const faturasProximas = (D, grupo) => { const lim = somaDias(hojeBR(), 40); return D.faturas.filter((f) => (grupo || doGrupo)(f) && aVencer(f) && f.data <= lim); };
+const saldoContas = (D, grupo) => D.contas.filter((c) => c.tipo === 'BANK' && (grupo || doGrupo)(c)).reduce((a, c) => a + c.saldo, 0);
 
 // ---------------- render
 function renderTudo() {
@@ -44,7 +45,7 @@ function renderKpis() {
   const D = S.data; const tx = txMes();
   const rec = tx.filter((t) => t.natureza === 'receita'), des = tx.filter(ehGasto);
   const { r: R, d: De } = somaMes(S.mes);
-  const saldo = D.contas.filter((c) => c.tipo === 'BANK' && doGrupo(c)).reduce((a, c) => a + c.saldo, 0);
+  const saldo = saldoContas(D);
   const fat = faturasProximas(D).reduce((a, f) => a + f.valor, 0);
   $('k-saldo').textContent = brl(saldo); $('k-livre').textContent = brl(saldo - fat);
   $('k-rec').textContent = brl(R); $('k-rec-n').textContent = rec.length + (rec.length === 1 ? ' ENTRADA' : ' ENTRADAS');
@@ -66,13 +67,15 @@ function renderKpis() {
 }
 
 function renderAlertas() {
-  const box = $('alertas'); box.replaceChildren();
-  const hoje = hojeBR(), lim = somaDias(hoje, 3);
-  const fs = S.data.faturas.filter((f) => doGrupo(f) && !f.parcela && f.data >= hoje && f.data <= lim);
-  for (const f of fs) box.append(el('div', { class: 'alerta', role: 'alert' }, '⚔ ', el('b', {}, f.data === hoje ? 'VENCE HOJE' : 'VENCE ' + dBR(f.data)), ' · ' + f.nome + ' · ' + brl(f.valor)));
+  const box = $('alertas'), hoje = hojeBR(), lim = somaDias(hoje, 3), novos = [];
+  for (const f of S.data.faturas.filter((x) => doGrupo(x) && aVencer(x) && x.data <= lim))
+    novos.push(el('div', { class: 'alerta' }, '⚔ ', el('b', {}, f.data === hoje ? 'VENCE HOJE' : 'VENCE ' + dBR(f.data)), ' · ' + f.nome + ' · ' + brl(f.valor)));
   const atrasadas = conferenciasAtrasadas();
-  if (atrasadas.length) box.append(el('button', { type: 'button', class: 'alerta alerta-btn', onclick: () => $('sec-conf').scrollIntoView({ behavior: 'smooth' }) }, '📄 ', el('b', {}, 'CONFERÊNCIA DO MÊS'), ' · ' + atrasadas.length + (atrasadas.length === 1 ? ' conta sem conferir' : ' contas sem conferir') + ' há mais de um mês. Toque para abrir o Pergaminho Real.'));
-  box.hidden = !box.children.length;
+  if (atrasadas.length) novos.push(el('button', { type: 'button', class: 'alerta alerta-btn', onclick: () => $('sec-conf').scrollIntoView({ behavior: 'smooth' }) }, '📄 ', el('b', {}, 'CONFERÊNCIA DO MÊS'), ' · ' + atrasadas.length + (atrasadas.length === 1 ? ' conta sem conferir' : ' contas sem conferir') + ' há mais de um mês. Toque para abrir o Pergaminho Real.'));
+  // só troca (e o leitor de tela só anuncia) quando o conteúdo muda
+  const texto = novos.map((n) => n.textContent).join('|');
+  if (box.dataset.texto !== texto) { box.dataset.texto = texto; box.replaceChildren(...novos); }
+  box.hidden = !novos.length;
 }
 
 function linhaBarra(nome, v, max, cor, forte, extra, sub) {
@@ -97,11 +100,11 @@ function renderProjecao() {
   const [a, m, d] = hoje.split('-').map(Number), ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate(), resta = ultimo - d;
   const saldo = D.contas.filter((c) => c.tipo === 'BANK' && doGrupo(c)).reduce((x, c) => x + c.saldo, 0);
   // medianas dos 3 meses completos anteriores: um gasto ou recebimento fora do comum não distorce a estimativa
-  const mediana = (xs) => { const v = xs.slice().sort((p, q) => p - q); return v[1]; };
+  const mediana = (xs) => { const v = xs.filter((x) => x > 0).sort((p, q) => p - q); return !v.length ? 0 : v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2; };
   const ants = [1, 2, 3].map((n) => mesAnterior(mes, n));
   const recMed = mediana(ants.map((x) => somaMes(x).r));
   const recebido = somaMes(mes).r, aReceber = Math.max(0, recMed - recebido);
-  const fatMes = D.faturas.filter((f) => doGrupo(f) && !f.parcela && f.data.startsWith(mes) && f.data >= hoje).reduce((x, f) => x + f.valor, 0);
+  const fatMes = D.faturas.filter((f) => doGrupo(f) && aVencer(f) && f.data.startsWith(mes)).reduce((x, f) => x + f.valor, 0);
   // gasto que sai direto das contas (sem cartão, que já entra pela fatura), por dia
   const gastoConta = (m) => D.tx.filter((t) => t.data.startsWith(m) && doGrupo(t) && conta(t) && ehGasto(t) && !t.cartao).reduce((x, t) => x + t.valor, 0);
   const diasMes = (m) => { const [y, mm] = m.split('-').map(Number); return new Date(Date.UTC(y, mm, 0)).getUTCDate(); };
@@ -206,7 +209,7 @@ function renderDiario() {
   const dias = []; for (let n = -29; n <= 10; n++) dias.push({ d: somaDias(hoje, n), fut: n > 0, e: 0, s: 0 });
   const idx = new Map(dias.map((x, i) => [x.d, i]));
   for (const t of D.tx) { if (!doGrupo(t) || !conta(t)) continue; const i = idx.get(t.data); if (i == null || dias[i].fut) continue; if (t.natureza === 'receita') dias[i].e += t.valor; else if (ehGasto(t)) dias[i].s += t.valor; }
-  for (const f of D.faturas) { if (!doGrupo(f)) continue; const i = idx.get(f.data); if (i != null && dias[i].fut) dias[i].s += f.valor; }
+  for (const f of D.faturas) { if (!doGrupo(f) || f.paga) continue; const i = idx.get(f.data); if (i != null && dias[i].fut) dias[i].s += f.valor; }
   const maxE = Math.max(1, ...dias.map((x) => x.e)), maxS = Math.max(1, ...dias.map((x) => Math.max(0, x.s)));
   const H = 200, zero = Math.round(H * maxE / (maxE + maxS));
   const box = $('daily'); box.replaceChildren();
@@ -246,7 +249,7 @@ function renderMensal() {
   const at = ms.find((x) => x.m === S.mes); if (at) mostra(at);
 }
 
-// Assinaturas e gastos recorrentes: mesma descrição (sem números) em 3+ dos últimos 6 meses, com valores parecidos
+// Assinaturas e gastos recorrentes: mesma descrição (sem números) em 3+ dos últimos 6 meses fechados mais o mês atual, com valores parecidos
 const chaveRec = (d) => norm(d).replace(/\d+/g, ' ').replace(/[^a-z ]/g, ' ').split(' ').filter((w) => w.length > 1).slice(0, 4).join(' ');
 function recorrentes() {
   const atual = hojeBR().slice(0, 7), meses = [0, 1, 2, 3, 4, 5, 6].map((n) => mesAnterior(atual, n)), janela = new Set(meses);
@@ -273,7 +276,7 @@ function recorrentes() {
 function renderRecorrentes() {
   const rs = recorrentes(), box = $('rec'); box.replaceChildren();
   $('rec-tot').textContent = brl(rs.filter((r) => !r.nova).reduce((a, r) => a + r.valor, 0)) + '/MÊS';
-  if (!rs.length) { box.append(el('p', { class: 'empty' }, 'Nenhum gasto recorrente encontrado nos últimos 6 meses.')); return; }
+  if (!rs.length) { box.append(el('p', { class: 'empty' }, 'Nenhum gasto recorrente nos 6 meses anteriores nem no mês atual.')); return; }
   for (const r of rs.slice(0, 25)) box.append(el('div', { class: 'item' }, el('span', { class: 'ic' }, r.nova ? '🆕' : r.subiu ? '📈' : icone(r.cat)),
     el('div', { class: 'main' }, el('div', { class: 'd' }, r.nome), el('div', { class: 's' }, el('span', { class: 'chip' }, r.cat), el('span', {}, r.nova ? 'NOVA' : r.meses + ' MESES'), r.subiu ? el('span', { class: 'dmg' }, 'SUBIU ' + brl(r.subiu)) : null, el('span', {}, 'ÚLTIMA ' + nomeMes(r.ult)))),
     el('div', { class: 'v dmg' }, brl(r.valor))));
@@ -281,14 +284,14 @@ function renderRecorrentes() {
 
 // Evolução do patrimônio: um registro por dia (contas + investimentos − faturas próximas), guardado no aparelho
 function registrarPatrimonio(D) {
-  const h = store.get(LS.hist) || {}, dia = hojeBR();
-  const soma = (p) => { const f = (x) => p === 'Tudo' || x.pessoa === p; return Math.round((D.contas.filter((c) => c.tipo === 'BANK' && f(c)).reduce((a, c) => a + c.saldo, 0) + D.inv.filter(f).reduce((a, v) => a + v.saldo, 0) - D.faturas.filter((x) => f(x) && !x.parcela && x.data <= somaDias(dia, 40)).reduce((a, x) => a + x.valor, 0)) * 100) / 100; };
+  const h = MEM.hist || (MEM.hist = {}), dia = hojeBR();
+  const soma = (p) => { const f = (x) => p === 'Tudo' || x.pessoa === p; return Math.round((saldoContas(D, f) + D.inv.filter(f).reduce((a, v) => a + v.saldo, 0) - faturasProximas(D, f).reduce((a, x) => a + x.valor, 0)) * 100) / 100; };
   h[dia] = { PF: soma('PF'), PJ: soma('PJ'), Tudo: soma('Tudo') };
   const dias = Object.keys(h).sort(); while (dias.length > 800) delete h[dias.shift()];
-  store.set(LS.hist, h);
+  guardar('hist');
 }
 function renderPatrimonio() {
-  const h = store.get(LS.hist) || {}, dias = Object.keys(h).sort().filter((d) => d >= somaDias(hojeBR(), -365));
+  const h = MEM.hist || {}, dias = Object.keys(h).sort().filter((d) => d >= somaDias(hojeBR(), -365));
   const pts = dias.map((d) => ({ d, v: (h[d] || {})[S.pessoa] || 0 }));
   const box = $('pat'); box.replaceChildren();
   $('pat-val').textContent = pts.length ? brl(pts[pts.length - 1].v) : '—';
@@ -297,7 +300,7 @@ function renderPatrimonio() {
   const x = (i) => Math.round(i / (pts.length - 1) * (W - 1)), y = (v) => Math.round((H - 6) - (v - min) / amp * (H - 12));
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'pat-svg'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Patrimônio de ' + dBR(pts[0].d) + ' a ' + dBR(pts[pts.length - 1].d) + ': de ' + brl0(pts[0].v) + ' para ' + brl0(pts[pts.length - 1].v));
+  svg.setAttribute('aria-label', 'Patrimônio de ' + dBR(pts[0].d) + ' a ' + dBR(pts[pts.length - 1].d) + (S.discreto ? '' : ': de ' + brl0(pts[0].v) + ' para ' + brl0(pts[pts.length - 1].v)));
   svg.setAttribute('shape-rendering', 'crispEdges');
   let d = ''; pts.forEach((p, i) => { d += (i ? ` H${x(i)} V${y(p.v)}` : `M0 ${y(p.v)}`); }); // degraus, estilo 8-bit
   const path = document.createElementNS(NS, 'path'); path.setAttribute('d', d); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'var(--accent-xp-bar)'); path.setAttribute('stroke-width', '3');
@@ -316,13 +319,13 @@ function renderInv() {
 }
 function renderFuturo() {
   const fs = S.data.faturas.filter(doGrupo).sort((a, b) => a.data.localeCompare(b.data));
-  const fechadas = fs.filter((f) => !f.parcela), parcelas = fs.filter((f) => f.parcela);
+  const hoje = hojeBR(), fechadas = fs.filter((f) => !f.parcela && (f.data >= hoje || (f.paga && f.data >= somaDias(hoje, -7)))), parcelas = fs.filter((f) => f.parcela);
   const cs = S.data.contas.filter((c) => c.tipo === 'CREDIT' && doGrupo(c));
   const box = $('futuro'); box.replaceChildren();
   if (!fs.length && !cs.length) { box.append(el('p', { class: 'empty' }, 'Nada a vencer neste grupo.')); return; }
-  for (const f of fechadas) box.append(el('div', { class: 'item' }, el('span', { class: 'ic' }, '⚔'),
-    el('div', { class: 'main' }, el('div', { class: 'd' }, f.nome), el('div', { class: 's' }, 'VENCE ' + dBR(f.data), el('span', { class: 'chip' }, f.est ? 'ABERTA · ESTIMADA' : 'FECHADA'), f.minimo ? 'MÍN. ' + brl(f.minimo) : null)),
-    el('div', { class: 'v dmg' }, brl(f.valor))));
+  for (const f of fechadas) box.append(el('div', { class: 'item' + (f.paga ? ' ign' : '') }, el('span', { class: 'ic' }, f.paga ? '✔' : '⚔'),
+    el('div', { class: 'main' }, el('div', { class: 'd' }, f.nome), el('div', { class: 's' }, el('span', {}, 'VENCE ' + dBR(f.data)), el('span', { class: 'chip' }, f.paga ? 'PAGA' : f.est ? 'ABERTA · ESTIMADA' : 'FECHADA'), f.minimo && !f.paga ? el('span', {}, 'MÍN. ' + brl(f.minimo)) : null)),
+    el('div', { class: 'v ' + (f.paga ? 'hp' : 'dmg') }, brl(f.valor))));
   if (parcelas.length) {
     const det = el('details', { class: 'parc' }, el('summary', {}, 'PARCELAS FUTURAS ESTIMADAS: ' + parcelas.length + ' · ' + brl(parcelas.reduce((a, f) => a + f.valor, 0))));
     for (const f of parcelas) det.append(el('div', { class: 'item' }, el('span', { class: 'ic' }, '🧾'),
@@ -366,8 +369,8 @@ function renderTx() {
   const mais = $('btn-more'); mais.hidden = ls.length <= S.mostrar; mais.textContent = 'VER MAIS (' + Math.max(0, ls.length - S.mostrar) + ')';
 }
 
-const TODAS_CATS = () => [...new Set(Object.keys(REGRAS_PADRAO).concat(Object.values(PLUGGY_DESPESA), Object.values(PLUGGY_RECEITA), Object.keys(regrasPessoais(cfg().rules)),
-  [CONTRIBUICAO, TRANSF_PROPRIA, 'Outros', 'Outras receitas', ...INTERNOS], S.data ? S.data.tx.map((t) => t.cat0 || t.cat) : []))].sort();
+const TODAS_CATS = (natureza) => [...new Set(Object.keys(REGRAS_PADRAO).concat(Object.values(PLUGGY_DESPESA), Object.values(PLUGGY_RECEITA), Object.keys(regrasPessoais(cfg().rules)),
+  [CONTRIBUICAO, TRANSF_PROPRIA, 'Outros', 'Outras receitas', ...INTERNOS], S.data ? S.data.tx.map((t) => t.cat0 || t.cat) : []))].filter((c) => !natureza || catItem(c, natureza)).sort();
 let txAberta = null;
 function abrirDetalhe(t) {
   txAberta = t;
@@ -378,7 +381,9 @@ function abrirDetalhe(t) {
     linha('DATA', t.data.split('-').reverse().join('/')), linha('CONTA', t.conta), linha('GRUPO', t.pessoa), linha('TIPO', t.natureza === 'receita' ? 'Entrada' : t.valor < 0 ? 'Estorno' : 'Saída'),
     linha('PARCELA', t.parcela), linha('SITUAÇÃO', t.pend ? 'Pendente' : 'Lançada'), linha('CATEGORIA DA PLUGGY', t.pluggy),
     linha('CLASSIFICAÇÃO AUTOMÁTICA', t.cat0), linha('MOTIVO', t.motivo), t.ajustado ? linha('AJUSTADA À MÃO PARA', t.cat) : null].filter(Boolean));
-  $('det-cat').replaceChildren(...TODAS_CATS().map((c) => new Option(c, c))); $('det-cat').value = t.cat;
+  const cats = TODAS_CATS(t.natureza); if (!cats.includes(t.cat)) cats.unshift(t.cat);
+  $('det-cat').replaceChildren(...cats.map((c) => new Option(c, c))); $('det-cat').value = t.cat;
+  $('det-previa').replaceChildren(); dicaRegra();
   $('det-palavra').value = chaveRec(t.desc).split(' ').slice(0, 2).join(' ');
   $('det-desfazer').hidden = !t.ajustado;
   abrirModal('modal-tx');
@@ -387,11 +392,11 @@ function abrirDetalhe(t) {
 // CSV no formato do Excel em português (ponto e vírgula, vírgula decimal)
 function exportarCsv() {
   const ls = txFiltradas();
-  const q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+  const q = (s) => { let v = String(s == null ? '' : s); if (/^[=+\-@\t\r]/.test(v) && !/^-?\d+(,\d+)?$/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const linhas = [['data', 'descrição', 'categoria', 'categoria automática', 'conta', 'grupo', 'natureza', 'valor', 'parcela', 'pendente'].map(q).join(';')]
     .concat(ls.map((t) => [t.data, t.desc, t.cat, t.cat0, t.conta, t.pessoa, t.natureza, (t.natureza === 'receita' ? t.valor : -t.valor).toFixed(2).replace('.', ','), t.parcela, t.pend ? 'sim' : 'não'].map(q).join(';')));
   const nome = 'coin-quest-' + S.mes + '-' + S.pessoa.toLowerCase() + '.csv', texto = '﻿' + linhas.join('\r\n');
-  if (window.CoinQuestNative && CoinQuestNative.saveFile) { CoinQuestNative.saveFile(nome, texto); return; }
+  if (window.CoinQuestNative && CoinQuestNative.saveFile) { abrindoFora(); CoinQuestNative.saveFile(nome, texto); return; }
   const url = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' }));
   const a = el('a', { href: url, download: nome }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   toast('CSV EXPORTADO', ls.length + ' itens em ' + nome, '⬇');
@@ -402,10 +407,11 @@ window.__onNativeFileSaved = (ok) => toast(ok ? 'CSV SALVO' : 'NÃO FOI SALVO', 
 function agendarAlertas(D) {
   if (!(window.CoinQuestNative && CoinQuestNative.agendar)) return;
   const hoje = hojeBR(), lista = [];
-  for (const f of D.faturas.filter((x) => !x.parcela && x.data >= hoje)) for (const n of [2, 0]) {
+  for (const f of D.faturas.filter((x) => aVencer(x) && !x.est)) for (const n of [2, 0]) {
     const dia = somaDias(f.data, -n), ms = Date.parse(dia + 'T12:00:00Z'); // 9h em Brasília
-    if (ms > Date.now()) lista.push({ quando: ms, titulo: n ? 'Fatura vence em 2 dias' : 'Fatura vence hoje', texto: f.nome + ' · ' + fmt.brl.format(f.valor) });
+    if (ms > Date.now()) lista.push({ quando: ms, titulo: n ? 'Fatura vence em 2 dias' : 'Fatura vence hoje', texto: f.nome + (S.discreto ? '' : ' · ' + fmt.brl.format(f.valor)) });
   }
+  lista.sort((a, b) => a.quando - b.quando);
   try { CoinQuestNative.agendar(JSON.stringify(lista.slice(0, 20))); } catch (e) { console.warn(e); }
 }
 
@@ -423,7 +429,7 @@ let focoAntes = null;
 function abrirModal(id) {
   focoAntes = document.activeElement;
   const m = $(id); m.classList.add('show');
-  const f = m.querySelector('input:not([type=hidden]):not([hidden]), select, textarea, button'); if (f) setTimeout(() => f.focus(), 30);
+  const f = [...m.querySelectorAll('input:not([type=hidden]), select, textarea, button')].find((x) => !x.disabled && x.offsetParent !== null); if (f) setTimeout(() => f.focus(), 30);
 }
 function fecharModal(id) { $(id).classList.remove('show'); if (focoAntes && focoAntes.focus) focoAntes.focus(); }
 const modalAberto = () => document.querySelector('.modal.show');

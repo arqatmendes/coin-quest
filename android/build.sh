@@ -8,9 +8,9 @@ SDK=/usr/lib/android-sdk; BT=$SDK/build-tools/debian; JAR=$SDK/platforms/android
 # (https://dl.google.com/android/repository/) e copie android-34/android.jar para $SDK/platforms/android-34/
 [ -f "$JAR" ] || { echo "ERRO: falta $JAR (veja o comentário no build.sh)"; exit 1; }
 DX=$BT/dx; [ -x "$DX" ] || DX=$(command -v dx)
-# versão: número de commits (sobe sozinho a cada versão nova) e nome legível
-VERSION_CODE=${VERSION_CODE:-$(git -C .. rev-list --count HEAD 2>/dev/null || echo 1)}
-VERSION_NAME=${VERSION_NAME:-1.$VERSION_CODE}
+# versão: data e hora do build (AAMMDDHH, sempre maior que a anterior) e nome legível
+VERSION_CODE=${VERSION_CODE:-$(date +%y%m%d%H)}
+VERSION_NAME=${VERSION_NAME:-2.$(date +%y%m%d)}
 KS_PASS=${KS_PASS:-coinquest}
 # sem a chave de assinatura original, o APK novo não instala por cima do antigo (e reinstalar apaga os dados)
 if [ ! -f coinquest.keystore ] && [ "${NEW_KEYSTORE:-0}" != "1" ]; then
@@ -32,7 +32,8 @@ $BT/aapt2 compile --dir res -o build/res/res.zip
 $BT/aapt2 link -I $JAR --manifest AndroidManifest.xml --min-sdk-version 23 --target-sdk-version 34 \
   --version-code $VERSION_CODE --version-name $VERSION_NAME --replace-version -A build/apk/assets \
   --java build/gen -o build/unsigned.apk build/res/res.zip
-javac -nowarn -source 8 -target 8 -bootclasspath $JAR -cp $JAR -d build/obj $(find src build/gen -name '*.java') 2>&1 | grep -v "bootstrap\|warning" || true
+javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath $JAR -cp $JAR -d build/obj $(find src build/gen -name '*.java') \
+  || { echo "ERRO: falha ao compilar o Java"; exit 1; }
 $DX --dex --min-sdk-version=23 --output=build/dex/classes.dex build/obj
 (cd build/dex && zip -q ../unsigned.apk classes.dex)
 $BT/zipalign -f -p 4 build/unsigned.apk build/aligned.apk

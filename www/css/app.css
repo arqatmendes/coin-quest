@@ -138,8 +138,8 @@ details.box[open] > summary { margin-bottom: 10px; }
 .field { margin-top: 12px; } .field label { display: block; font-family: 'Silkscreen', monospace; font-size: 11px; margin-bottom: 5px; }
 .field .hint { font-size: 10px; color: var(--text-secondary); margin-top: 4px; }
 textarea.input { min-height: 90px; resize: vertical; }
-.toast { position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 60; display: none; }
-.toast.show { display: block; }
+.toast { position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 60; visibility: hidden; opacity: 0; transform: translateY(12px); transition: opacity .15s, transform .15s, visibility 0s .15s; pointer-events: none; }
+.toast.show { visibility: visible; opacity: 1; transform: none; transition: opacity .15s, transform .15s; pointer-events: auto; }
 .toast .dialog { padding: 10px 14px; display: flex; gap: 10px; align-items: center; max-width: 480px; margin: 0 auto; }
 .toast .tt { font-family: 'Silkscreen', monospace; font-size: 11px; font-weight: 700; color: var(--accent-gold); }
 .toast .td { font-size: 11px; margin-top: 2px; }
@@ -204,3 +204,6 @@ details.parc { margin: 6px 0; } details.parc > summary { cursor: pointer; font-f
 .busca .busca-ic { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); pointer-events: none; line-height: 0; }
 .busca .busca-ic .pxi { width: 16px; height: 16px; }
 .busca .input { padding-left: 32px; }
+.check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--gold, #f5c542); }
+#cfg-pin-abc[aria-pressed="true"] { background: var(--gold, #f5c542); color: #000; }

@@ -1,6 +1,8 @@
 /* Coin Quest — iPhone/web: funciona offline e avisa quando há uma versão nova (não usado no app Android) */
 (function () {
   if (/CoinQuestAndroid/.test(navigator.userAgent) || !('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+  // a 1ª versão registrava um service worker na raiz do site (fora de /www/): desliga esse registro antigo
+  navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => { if (!/\/www\/$/.test(r.scope)) r.unregister(); })).catch(() => {});
   navigator.serviceWorker.register('sw.js').then((reg) => {
     const offer = (w) => {
       if (!w || !navigator.serviceWorker.controller) return;

@@ -11,7 +11,9 @@ const store = {
 
 // EMB: valores embutidos no app (js/config.js, gerado só no APK). O aparelho guarda o Client Secret
 // e só o que a pessoa mudar em relação ao embutido (regras, nomes do aporte, orçamento).
-const EMB = window.COIN_QUEST_CONFIG || {};
+// cópia congelada: nada no app consegue alterar o que veio embutido (antes, criar uma regra alterava EMB.rules)
+const congelar = (o) => { if (o && typeof o === 'object') { Object.values(o).forEach(congelar); Object.freeze(o); } return o; };
+const EMB = congelar(JSON.parse(JSON.stringify(window.COIN_QUEST_CONFIG || {})));
 const textoRegras = (r) => (!r ? '' : typeof r === 'string' ? r : JSON.stringify(r, null, 1));
 function cfg() {
   const guardado = store.get(LS.cfg) || {};
@@ -49,10 +51,11 @@ const S = { pessoa: 'PF', mes: null, pie: 'despesa', pieSel: 0, filtro: 'all', b
 const COFRE = { chave: null, segredo: null, pin: null }; // pin: só na memória, para ativar a biometria
 // biometria (só no APK Android 9+): o Android guarda o PIN cifrado por uma chave que exige digital/rosto
 const NATIVO = window.CoinQuestNative || null;
-const bioDisponivel = () => { try { return !!(NATIVO && NATIVO.bioDisponivel && NATIVO.bioDisponivel()); } catch (e) { return false; } };
-const bioAtiva = () => { try { return !!(NATIVO && NATIVO.bioAtiva && NATIVO.bioAtiva()); } catch (e) { return false; } };
-const bioRemover = () => { try { if (NATIVO && NATIVO.bioRemover) NATIVO.bioRemover(); } catch (e) {} };
-const b64 = (u8) => btoa(String.fromCharCode(...new Uint8Array(u8)));
+const nativo = (f, ...a) => { try { return NATIVO && typeof NATIVO[f] === 'function' ? NATIVO[f](...a) : undefined; } catch (e) { return undefined; } };
+const bioDisponivel = () => !!nativo('bioDisponivel');
+const bioAtiva = () => !!nativo('bioAtiva');
+const bioRemover = () => nativo('bioRemover');
+const b64 = (u8) => { u8 = new Uint8Array(u8); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 async function derivarChave(pin, sal) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
@@ -61,22 +64,23 @@ async function derivarChave(pin, sal) {
 async function cifrar(chave, obj) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chave, new TextEncoder().encode(JSON.stringify(obj)));
-  // texto grande: converte em blocos para não estourar a pilha
-  const u8 = new Uint8Array(ct); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
-  return { iv: b64(iv), ct: btoa(s) };
+  return { iv: b64(iv), ct: b64(ct) };
 }
 async function decifrar(chave, pac) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(pac.iv) }, chave, deB64(pac.ct));
   return JSON.parse(new TextDecoder().decode(pt));
 }
 const temPin = () => !!store.get(LS.pin);
+// PIN: 6+ números ou frase-senha de 8+ caracteres (um PIN antigo de 4–5 números continua abrindo)
+const pinValido = (p) => /^\d{6,}$/.test(p) || (p.length >= 8 && !/^\d+$/.test(p));
 async function abrirCofre(pin) {
-  const p = store.get(LS.pin);
+  const p = store.get(LS.pin); if (!p) return false;
   const chave = await derivarChave(pin, deB64(p.sal));
   try { await decifrar(chave, p.teste); } catch (e) { return false; }
   COFRE.chave = chave; COFRE.pin = pin;
   const c = store.get(LS.cfg) || {};
-  if (c.segredoCifrado) COFRE.segredo = await decifrar(chave, c.segredoCifrado);
+  // se o secret não abrir (troca de PIN interrompida), o resto continua: o app só pede o secret de novo
+  try { COFRE.segredo = c.segredoCifrado ? await decifrar(chave, c.segredoCifrado) : null; } catch (e) { COFRE.segredo = null; S.segredoPerdido = true; }
   return true;
 }
 async function definirPin(pin) {
@@ -84,12 +88,13 @@ async function definirPin(pin) {
   const chave = await derivarChave(pin, sal);
   const c = store.get(LS.cfg) || {};
   const segredo = COFRE.segredo || c.clientSecret || '';
-  store.set(LS.pin, { sal: b64(sal), teste: await cifrar(chave, 'ok') });
+  // ordem segura: primeiro o secret cifrado com a chave nova, depois o PIN; se algo falhar, nada muda
+  const c2 = Object.assign({}, c); delete c2.clientSecret; c2.segredoCifrado = await cifrar(chave, segredo);
+  if (!store.set(LS.cfg, c2)) throw new Error('Sem espaço para guardar o PIN.');
+  if (!store.set(LS.pin, { sal: b64(sal), teste: await cifrar(chave, 'ok'), num: /^\d+$/.test(pin) })) { store.set(LS.cfg, c); throw new Error('Sem espaço para guardar o PIN.'); }
   COFRE.chave = chave; COFRE.segredo = segredo; COFRE.pin = pin;
   bioRemover(); // o PIN mudou: a biometria precisa ser ativada de novo
-  delete c.clientSecret; c.segredoCifrado = await cifrar(chave, segredo);
-  store.set(LS.cfg, c);
-  if (S.data) await salvarCache(S.data);
+  await guardarTudo();
 }
 async function removerPin() {
   const c = store.get(LS.cfg) || {};
@@ -97,28 +102,86 @@ async function removerPin() {
   store.set(LS.cfg, c); store.del(LS.pin);
   COFRE.chave = null; COFRE.segredo = null; COFRE.pin = null;
   bioRemover();
-  if (S.data) await salvarCache(S.data);
+  await guardarTudo();
 }
 async function guardarSegredo(secret) {
   const c = store.get(LS.cfg) || {};
   if (COFRE.chave) { COFRE.segredo = secret; delete c.clientSecret; c.segredoCifrado = await cifrar(COFRE.chave, secret); }
   else c.clientSecret = secret;
+  S.segredoPerdido = false;
   store.set(LS.cfg, c);
 }
-async function salvarCache(D) {
-  const ok = store.set(LS.cache, COFRE.chave ? { cifrado: await cifrar(COFRE.chave, D) } : D);
-  if (!ok) { store.del(LS.cache); console.warn('cache cheio: dados não guardados'); }
+
+// ---------------- banco local (IndexedDB): dados crus da Pluggy, ajustes, histórico do patrimônio e conferências.
+// Sem o limite de ~5 MB do localStorage; com PIN, cada valor é guardado cifrado.
+const MEM = { raw: null, ajustes: {}, hist: {}, conf: {} };
+const KV = ['raw', 'ajustes', 'hist', 'conf'];
+let idbDb = null;
+function idbAbrir() {
+  if (idbDb) return Promise.resolve(idbDb);
+  return new Promise((ok, erro) => {
+    const r = indexedDB.open('coinquest', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => ok(idbDb = r.result);
+    r.onerror = () => erro(r.error);
+  });
 }
-async function lerCache() {
-  const c = store.get(LS.cache);
-  if (!c) return null;
-  if (c.cifrado) { if (!COFRE.chave) return null; try { return await decifrar(COFRE.chave, c.cifrado); } catch (e) { return null; } }
-  return c;
+async function idb(modo, fn) {
+  const db = await idbAbrir();
+  return new Promise((ok, erro) => { const tx = db.transaction('kv', modo); const req = fn(tx.objectStore('kv')); tx.oncomplete = () => ok(req && req.result); tx.onerror = tx.onabort = () => erro(tx.error); });
+}
+let avisouGuardar = false;
+async function guardar(k) {
+  try {
+    const v = MEM[k];
+    // cifra antes de abrir a transação (ela não pode ficar esperando)
+    const reg = COFRE.chave ? { cifrado: true, pac: v == null ? null : await cifrar(COFRE.chave, v) } : { claro: v };
+    await idb('readwrite', (s) => s.put(reg, k));
+  } catch (e) {
+    console.warn('não guardou', k, e);
+    if (!avisouGuardar) { avisouGuardar = true; toast('NÃO CONSEGUI GUARDAR', 'O aparelho recusou gravar os dados do app (espaço cheio?). Eles valem até fechar.', '⚠'); }
+  }
+}
+async function guardarTudo() { for (const k of KV) await guardar(k); }
+async function carregarLocais() {
+  for (const k of KV) {
+    let v = null;
+    try {
+      const r = await idb('readonly', (s) => s.get(k));
+      if (r && r.cifrado) { if (COFRE.chave && r.pac) { try { v = await decifrar(COFRE.chave, r.pac); } catch (e) { v = null; } } }
+      else if (r) v = r.claro;
+    } catch (e) { console.warn('IndexedDB indisponível', e); }
+    MEM[k] = v != null ? v : k === 'raw' ? null : {};
+  }
+  // migra o que versões antigas guardavam no localStorage
+  const antigo = { ajustes: store.get(LS.ajustes), hist: store.get(LS.hist), conf: store.get(LS.conf) };
+  for (const [k, v] of Object.entries(antigo)) if (v && typeof v === 'object') {
+    if (k === 'ajustes') for (const [id, cat] of Object.entries(v)) { if (!MEM.ajustes[id]) MEM.ajustes[id] = typeof cat === 'string' ? { cat } : cat; }
+    else MEM[k] = Object.assign({}, v, MEM[k]);
+    await guardar(k); store.del(LS[k]);
+  }
+  store.del(LS.cache); // o cache antigo (já classificado) foi trocado pelos dados crus no IndexedDB
+}
+async function apagarTudo() {
+  for (const k of Object.values(LS)) if (k !== LS.theme) store.del(k);
+  try { await idb('readwrite', (s) => s.clear()); } catch (e) {}
+  bioRemover(); location.reload();
 }
 
 // ---------------- ajustes manuais de categoria (por transação), aplicados depois da classificação automática
+// guardados pelo id da transação e por uma chave reserva (conta, valor, tipo e descrição), caso a Pluggy troque o id
+const chaveAjuste = (t) => [t.contaId, t.valor, t.natureza, norm(t.desc)].join('|');
 function aplicarAjustes(D) {
   if (!D) return;
-  const aj = store.get(LS.ajustes) || {};
-  for (const t of D.tx) { if (!t.cat0) t.cat0 = t.cat; t.cat = aj[t.id] || t.cat0; t.ajustado = !!aj[t.id]; }
+  const aj = MEM.ajustes || {}, porChave = new Map();
+  // chave reserva (conta, valor, tipo, descrição): só para ajustes cujo id sumiu (o banco trocou o pendente pelo lançado)
+  const ids = new Set(D.tx.map((t) => t.id));
+  for (const [id, a] of Object.entries(aj)) if (a && a.k && !ids.has(id)) porChave.set(a.k, porChave.has(a.k) ? null : a.cat); // chave repetida: não usa
+  const usadas = new Set();
+  for (const t of D.tx) {
+    if (!t.cat0) t.cat0 = t.cat;
+    let c = aj[t.id] ? aj[t.id].cat : null;
+    if (!c && !aj[t.id]) { const k = chaveAjuste(t); if (porChave.get(k) && !usadas.has(k)) { c = porChave.get(k); usadas.add(k); } }
+    t.cat = c || t.cat0; t.ajustado = !!c;
+  }
 }

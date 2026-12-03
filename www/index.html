@@ -76,7 +76,7 @@
     </article>
   </section>
 
-  <div id="alertas" class="alertas" hidden></div>
+  <div id="alertas" class="alertas" aria-live="polite" hidden></div>
 
   <section class="box" id="sec-saldos">
     <div class="sec-h"><div><h2>Baús: saldo por conta</h2><p>Saldo total e de cada conta corrente, hoje</p></div></div>
@@ -207,12 +207,26 @@
         <div class="hint">Uma categoria por linha: <b>Categoria = limite em reais</b>. Aparece em "Missões de orçamento".</div></div>
       <button type="button" class="btn btn-sm" id="cfg-voltar" style="margin-top:8px" hidden>↺ VOLTAR ÀS REGRAS DO APK</button>
       <div class="field"><label for="cfg-pin" id="cfg-pin-l">CRIAR PIN (OPCIONAL)</label>
-        <div style="display:flex;gap:8px"><input class="input" id="cfg-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="PIN" aria-label="Novo PIN" /><input class="input" id="cfg-pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="REPITA" aria-label="Repita o PIN" /></div>
-        <div class="hint">4 a 8 números. Com PIN, o Client Secret e os dados guardados ficam cifrados e o app pede o PIN ao abrir. Sem o PIN não há como recuperar: seria preciso apagar e configurar de novo.</div>
+        <div style="display:flex;gap:8px"><input class="input" id="cfg-pin" type="password" inputmode="numeric" maxlength="64" autocomplete="new-password" placeholder="PIN" aria-label="Novo PIN" /><input class="input" id="cfg-pin2" type="password" inputmode="numeric" maxlength="64" autocomplete="new-password" placeholder="REPITA" aria-label="Repita o PIN" /><button type="button" class="btn btn-sm" id="cfg-pin-abc" aria-pressed="false" title="Usar letras (frase-senha)">ABC</button></div>
+        <div class="hint">6 ou mais números, ou uma frase-senha de 8+ caracteres (toque em ABC). Com PIN, o Client Secret e os dados guardados ficam cifrados e o app pede o PIN ao abrir. Sem o PIN não há como recuperar: seria preciso apagar e configurar de novo.</div>
         <button type="button" class="btn btn-sm" id="cfg-pin-rem" style="margin-top:6px" hidden>REMOVER PIN</button></div>
+      <div class="field" id="f-trava" hidden><label for="cfg-trava">TRAVAR DE NOVO DEPOIS DE</label>
+        <select class="input" id="cfg-trava"><option value="0">SAIR DO APP (NA HORA)</option><option value="1">1 MINUTO FORA</option><option value="5">5 MINUTOS FORA</option><option value="15">15 MINUTOS FORA</option><option value="60">1 HORA FORA</option><option value="-1">NUNCA (SÓ AO ABRIR)</option></select>
+        <div class="hint">Ao travar, os dados saem da memória até o PIN ou a biometria.</div></div>
       <div class="field" id="f-bio" hidden><label>BIOMETRIA</label>
         <button type="button" class="btn" id="cfg-bio" style="width:100%">👆 ATIVAR BIOMETRIA</button>
         <div class="hint" id="cfg-bio-h">Desbloqueia com digital ou rosto no lugar do PIN. O PIN continua valendo e fica guardado cifrado pelo próprio Android.</div></div>
+      <div class="field" id="f-seguro" hidden><label class="check"><input type="checkbox" id="cfg-seguro" checked /> BLOQUEAR PRINT E PRÉVIA NOS APPS RECENTES</label>
+        <div class="hint">Impede capturas de tela e esconde o conteúdo na lista de apps abertos. Desmarque se quiser tirar print.</div></div>
+      <div class="field" id="f-notif" hidden><label>AVISOS DE FATURA</label>
+        <div class="hint" id="cfg-notif" style="margin-top:0"></div>
+        <button type="button" class="btn btn-sm" id="cfg-notif-btn" style="margin-top:6px">ABRIR AJUSTES DE NOTIFICAÇÃO</button></div>
+      <div class="field"><label for="bkp-senha">BACKUP (REGRAS, AJUSTES, ORÇAMENTO, HISTÓRICO, CONFERÊNCIAS)</label>
+        <input class="input" id="bkp-senha" type="password" autocomplete="off" placeholder="SENHA DO BACKUP (8+)" />
+        <div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn btn-sm" id="bkp-exportar">💾 EXPORTAR</button><button type="button" class="btn btn-sm" id="bkp-importar">📂 IMPORTAR</button></div>
+        <input type="file" id="bkp-file" accept=".json,application/json" hidden />
+        <div class="hint">Arquivo cifrado com a senha acima. Não leva o Client Secret nem os dados dos bancos (esses voltam na próxima leitura).</div></div>
+      <p class="dmg t-ui" id="cfg-msg" role="status" style="font-size:10px;min-height:12px;margin-top:10px"></p>
       <div style="display:flex;gap:10px;justify-content:space-between;margin-top:16px;flex-wrap:wrap">
         <button type="button" class="btn" id="cfg-clear">APAGAR DADOS</button>
         <button type="submit" class="btn primary">SALVAR ▶</button>
@@ -234,8 +248,9 @@
       <button type="button" class="btn btn-sm" id="det-desfazer" hidden>↺ VOLTAR AO AUTOMÁTICO</button>
     </div>
     <div class="field"><label for="det-palavra">OU CRIE UMA REGRA COM ESTA PALAVRA</label>
-      <div style="display:flex;gap:8px"><input class="input" id="det-palavra" autocomplete="off" spellcheck="false" /><button type="button" class="btn" id="det-regra">CRIAR</button></div>
-      <div class="hint">Todas as transações com essa palavra na descrição passam para a categoria escolhida.</div></div>
+      <div style="display:flex;gap:8px"><input class="input" id="det-palavra" autocomplete="off" spellcheck="false" /><button type="button" class="btn" id="det-regra">PRÉVIA</button></div>
+      <div class="hint" id="det-regra-h">Todas as transações com essa palavra na descrição passam para a categoria escolhida.</div>
+      <div id="det-previa" aria-live="polite" style="margin-top:8px"></div></div>
   </div>
 </div>
 
@@ -257,7 +272,7 @@
   <form class="dialog" id="trava-form" role="dialog" aria-modal="true" aria-labelledby="trava-t">
     <h2 class="t-title" id="trava-t" style="font-size:12px;text-align:center">🔒 COIN QUEST</h2>
     <p class="muted" style="font-size:11px;text-align:center;margin:10px 0">DIGITE O PIN PARA CONTINUAR</p>
-    <input class="input" id="trava-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" aria-label="PIN" style="text-align:center;font-size:20px;letter-spacing:6px" />
+    <input class="input" id="trava-pin" type="password" inputmode="numeric" maxlength="64" autocomplete="current-password" aria-label="PIN" style="text-align:center;font-size:20px;letter-spacing:6px" />
     <p class="dmg t-ui" id="trava-msg" role="status" style="font-size:10px;min-height:14px;margin-top:6px;text-align:center"></p>
     <button type="submit" class="btn primary" style="width:100%;margin-top:8px">DESBLOQUEAR ▶</button>
     <button type="button" class="btn" id="trava-bio" style="width:100%;margin-top:10px" hidden>👆 USAR BIOMETRIA</button>

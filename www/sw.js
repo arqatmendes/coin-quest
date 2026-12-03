@@ -1,7 +1,9 @@
 // Coin Quest — guarda a "casca" do app para abrir rápido e offline (iPhone/web).
-// Chamadas à Pluggy nunca passam pelo cache. A versão abaixo é trocada pelo workflow a cada publicação
-// (quando o Pages publica pelo GitHub Actions); de todo modo, os arquivos vêm da rede primeiro.
-const CACHE = 'coin-quest-dev';
+// Cada publicação muda VERSAO (tools/versao.sh, rodado antes do commit): o navegador baixa a versão nova inteira
+// de uma vez e mostra "NOVA VERSÃO"; até a pessoa tocar, todos os arquivos vêm da mesma versão (nada misturado).
+// Chamadas à Pluggy nunca passam pelo cache.
+const VERSAO = '202612031939';
+const CACHE = 'coin-quest-' + VERSAO;
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/theme.js', 'js/pixel.js', 'js/config.js', 'js/util.js', 'js/classify.js', 'js/pluggy.js', 'js/ui.js', 'js/conferencia.js', 'js/app.js', 'js/pwa.js',
   'fonts/jetbrains-mono.woff2', 'fonts/press-start-2p.woff2', 'fonts/silkscreen-400.woff2', 'fonts/silkscreen-700.woff2',
@@ -17,12 +19,13 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // rede primeiro (sempre a versão publicada mais nova); sem internet ou após 4 s, usa a cópia guardada
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
+    // na versão de desenvolvimento, rede primeiro; publicada, a cópia desta versão primeiro (abre na hora e offline)
+    if (VERSAO !== 'dev') { const r = await c.match(e.request, { ignoreSearch: true }); if (r) return r; }
     try {
-      const r = await Promise.race([fetch(e.request, { cache: 'no-cache' }), new Promise((_, n) => setTimeout(() => n(new Error('lento')), 4000))]);
-      if (r.ok) c.put(e.request, r.clone());
+      const r = await fetch(e.request, { cache: 'no-cache' });
+      if (r.ok && VERSAO === 'dev') c.put(e.request, r.clone());
       return r;
     } catch (err) {
       return (await c.match(e.request, { ignoreSearch: true })) || Response.error();
